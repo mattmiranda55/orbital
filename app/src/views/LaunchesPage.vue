@@ -12,7 +12,7 @@
         </ion-toolbar>
       </ion-header>
 
-      <router-link class="clock-card" :to="`/launch/${next.id}`">
+      <router-link v-if="next" class="clock-card" :to="`/launch/${next.id}`">
         <CountdownClock :net="next.net" />
         <h2>{{ next.name }}</h2>
         <p>{{ next.rocket }} from {{ next.pad.location }}</p>
@@ -44,7 +44,7 @@
           </ion-item>
         </ion-list>
       </template>
-      <p v-if="!groups.length" class="prose muted empty">No upcoming launches from this provider. Pick another one above.</p>
+      <p v-if="launchesLoaded && !groups.length" class="prose muted empty">No upcoming launches from this provider. Pick another one above.</p>
     </ion-content>
   </ion-page>
 </template>
@@ -53,14 +53,15 @@
 import { computed, ref } from 'vue';
 import { IonChip, IonContent, IonHeader, IonItem, IonLabel, IonList, IonPage, IonTitle, IonToolbar } from '@ionic/vue';
 import CountdownClock from '@/components/CountdownClock.vue';
-import { launches } from '@/data';
-import { clockTime, dayGroup, netLabel, userTz } from '@/utils/format';
+import { launches, launchesLoaded } from '@/data';
+import { clockTime, dayGroup, netLabel, precisionLevel, userTz } from '@/utils/format';
 
 const filter = ref(0);
-const next = computed(() => launches.value[0]);
+// undefined until the API answers
+const next = computed(() => launches.value.at(0));
 const providers = computed(() => [...new Map(launches.value.map((l) => [l.provider.id, l.provider])).values()]);
 
-const dayOf = (net: string, precision: string) => (precision === 'Month' ? 'Later' : dayGroup(net));
+const dayOf = (net: string, precision: string) => (precisionLevel(precision) === 'month' ? 'Later' : dayGroup(net));
 
 const groups = computed(() => {
   const rows = launches.value.slice(1).filter((l) => !filter.value || l.provider.id === filter.value);
@@ -69,8 +70,9 @@ const groups = computed(() => {
 });
 
 function listTime(net: string, precision: string) {
-  if (precision === 'Minute' || precision === 'Hour') return clockTime(net);
-  if (precision === 'Month') return new Date(net).toLocaleDateString('en-US', { month: 'short' });
+  const level = precisionLevel(precision);
+  if (level === 'time') return clockTime(net);
+  if (level === 'month') return new Date(net).toLocaleDateString('en-US', { month: 'short' });
   return 'Time TBD';
 }
 </script>

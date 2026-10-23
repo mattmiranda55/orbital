@@ -70,11 +70,12 @@ export const launches = [
     booster: {
       serial_number: "B1082", launcher_flight_number: 26, reused: true,
       turn_around_time: "22 days 11 hours", previous_flight: "Starlink Group 17-4",
-      landing: { attempt: true, location: "Of Course I Still Love You", abbrev: "OCISLY", downrange_distance: 574, description: "B1082 will land on the droneship OCISLY after its 26th flight." },
+      landing: { attempt: true, location: "Of Course I Still Love You", abbrev: "OCISLY", type: "ASDS", downrange_distance: 574, description: "B1082 will land on the droneship OCISLY after its 26th flight." },
     },
     probability: 95, weather_concerns: "None expected. Light winds at the pad.",
-    vid_urls: [{ title: "Starlink mission", publisher: "SpaceX", source: "x.com", start_time: h(9.35), live: false }],
-    info_urls: [{ title: "Mission page", source: "spacex.com" }],
+    vid_urls: [{ title: "Starlink mission", publisher: "SpaceX", source: "x.com", url: "https://x.com/i/broadcasts/1mGPaZgYgLDJN", start_time: h(9.35), live: false }],
+    info_urls: [{ title: "Mission page", source: "spacex.com", url: "https://www.spacex.com/launches/sl-15-16" }],
+    flightclub_url: "https://flightclub.io/result?llId=e2886a96-5ce9-4f45-872f-4e25a00be837",
     timeline: starlinkTimeline,
     updates: [
       { comment: "Booster and droneship assignment confirmed.", created_on: h(-20) },

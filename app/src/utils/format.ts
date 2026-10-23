@@ -23,12 +23,19 @@ export function timeAgo(iso: string) {
   return `${Math.round(hrs / 24)} d ago`;
 }
 
-// NET shown at the precision LL2 gives: minute -> time, day -> date only, month -> month only
+// LL2 net_precision -> how much of the NET is worth showing; Quarter, Half, Year etc. fall to month
+export function precisionLevel(precision: string) {
+  if (["Second", "Minute", "Hour"].includes(precision)) return "time";
+  if (["Day", "Week"].includes(precision) || /^(Morning|Afternoon)/.test(precision)) return "day";
+  return "month";
+}
+
 export function netLabel(net: string, precision: string, tz: string) {
   const d = new Date(net);
   const opts = { timeZone: tz };
-  if (precision === "Month") return d.toLocaleDateString("en-US", { ...opts, month: "long", year: "numeric" });
-  if (precision === "Day") return d.toLocaleDateString("en-US", { ...opts, weekday: "short", month: "short", day: "numeric" });
+  const level = precisionLevel(precision);
+  if (level === "month") return d.toLocaleDateString("en-US", { ...opts, month: "long", year: "numeric" });
+  if (level === "day") return d.toLocaleDateString("en-US", { ...opts, weekday: "short", month: "short", day: "numeric" });
   return d.toLocaleString("en-US", { ...opts, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
 }
 
@@ -43,12 +50,12 @@ export function dayGroup(iso: string) {
   return d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
 }
 
-// ISO 8601 duration ("-PT38M", "PT1H1M") -> signed seconds from T0
+// ISO 8601 duration ("-PT38M", "PT1H1M", LL2's liftoff "P0D") -> signed seconds from T0
 export function relSeconds(iso: string) {
-  const m = iso.match(/^(-)?PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+  const m = iso.match(/^(-)?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
   if (!m) return NaN;
-  const [, neg, H = 0, M = 0, S = 0] = m;
-  return (neg ? -1 : 1) * (+H * 3600 + +M * 60 + +S);
+  const [, neg, D = 0, H = 0, M = 0, S = 0] = m;
+  return (neg ? -1 : 1) * (+D * 86400 + +H * 3600 + +M * 60 + +S);
 }
 
 export function relTime(iso: string) {

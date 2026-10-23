@@ -13,8 +13,8 @@
       </ion-toolbar>
     </ion-header>
     <ion-content :fullscreen="true">
-      <p v-if="!L" class="prose muted missing">This launch is no longer on the schedule.</p>
-      <template v-else>
+      <p v-if="launchesLoaded && !L" class="prose muted missing">This launch is no longer on the schedule.</p>
+      <template v-else-if="L">
         <div class="head">
           <div class="mark" aria-hidden="true">{{ L.provider.abbrev }}</div>
           <p>{{ L.provider.name }}<br>{{ L.rocket }}</p>
@@ -28,51 +28,53 @@
             <div>Your time<b>{{ netLabel(L.net, L.net_precision, userTz) }}</b></div>
             <div>At the pad<b>{{ netLabel(L.net, L.net_precision, L.pad.tz) }}</b></div>
           </div>
-          <div v-if="L.window_start && L.window_end" class="card-foot">
+          <div v-if="L.window_start && L.window_end && L.window_start !== L.window_end" class="card-foot">
             <span>Window</span><span>{{ clockTime(L.window_start) }} to {{ clockTime(L.window_end) }}</span>
           </div>
         </div>
 
-        <template v-if="L.vid_urls">
+        <template v-if="L.vid_urls?.length">
           <h2 class="section-title">Watch</h2>
           <ion-list class="inset">
-            <ion-item v-for="v in L.vid_urls" :key="v.title" button :detail="true">
+            <ion-item v-for="v in L.vid_urls" :key="v.url" :href="v.url" target="_blank" :detail="true">
               <ion-icon slot="start" :icon="playCircle" color="primary" />
               <ion-label>
                 <h3>{{ v.title }}</h3>
                 <p v-if="v.live"><span class="live-badge">Live now</span> on {{ v.source }}</p>
-                <p v-else>{{ v.publisher }} on {{ v.source }}, starts {{ clockTime(v.start_time) }}</p>
+                <p v-else>{{ v.publisher }} on {{ v.source }}<template v-if="v.start_time">, starts {{ clockTime(v.start_time) }}</template></p>
               </ion-label>
             </ion-item>
           </ion-list>
         </template>
 
-        <h2 class="section-title">Mission</h2>
-        <p class="prose">{{ L.mission.description }}</p>
-        <dl class="facts spaced">
-          <div><dt>Type</dt><dd>{{ L.mission.type }}</dd></div>
-          <div><dt>Orbit</dt><dd>{{ L.mission.orbit.name }}</dd></div>
-        </dl>
+        <template v-if="L.mission">
+          <h2 class="section-title">Mission</h2>
+          <p v-if="L.mission.description" class="prose">{{ L.mission.description }}</p>
+          <dl class="facts spaced">
+            <div><dt>Type</dt><dd>{{ L.mission.type }}</dd></div>
+            <div v-if="L.mission.orbit"><dt>Orbit</dt><dd>{{ L.mission.orbit.name }}</dd></div>
+          </dl>
+        </template>
 
         <template v-if="L.probability != null">
           <h2 class="section-title">Weather</h2>
           <div class="panel">
             <b>{{ L.probability }}% chance of acceptable weather</b>
             <div class="bar"><i :style="{ width: `${L.probability}%` }"></i></div>
-            <p class="muted">{{ L.weather_concerns }}</p>
+            <p v-if="L.weather_concerns" class="muted">{{ L.weather_concerns }}</p>
           </div>
         </template>
 
         <template v-if="L.configuration">
           <h2 class="section-title">Rocket</h2>
-          <p class="prose">{{ L.configuration.description }}</p>
+          <p v-if="L.configuration.description" class="prose">{{ L.configuration.description }}</p>
           <dl class="facts spaced">
-            <div><dt>Height</dt><dd>{{ L.configuration.length }} m</dd></div>
-            <div><dt>Diameter</dt><dd>{{ L.configuration.diameter }} m</dd></div>
-            <div><dt>To low Earth orbit</dt><dd>{{ thousands(L.configuration.leo_capacity) }} kg</dd></div>
-            <div><dt>To GTO</dt><dd>{{ thousands(L.configuration.gto_capacity) }} kg</dd></div>
+            <div v-if="L.configuration.length != null"><dt>Height</dt><dd>{{ L.configuration.length }} m</dd></div>
+            <div v-if="L.configuration.diameter != null"><dt>Diameter</dt><dd>{{ L.configuration.diameter }} m</dd></div>
+            <div v-if="L.configuration.leo_capacity != null"><dt>To low Earth orbit</dt><dd>{{ thousands(L.configuration.leo_capacity) }} kg</dd></div>
+            <div v-if="L.configuration.gto_capacity != null"><dt>To GTO</dt><dd>{{ thousands(L.configuration.gto_capacity) }} kg</dd></div>
             <div><dt>Launches</dt><dd>{{ L.configuration.successful_launches + L.configuration.failed_launches }} ({{ L.configuration.failed_launches }} failed)</dd></div>
-            <div><dt>Landings</dt><dd>{{ L.configuration.successful_landings }} of {{ L.configuration.attempted_landings }}</dd></div>
+            <div v-if="L.configuration.attempted_landings"><dt>Landings</dt><dd>{{ L.configuration.successful_landings }} of {{ L.configuration.attempted_landings }}</dd></div>
           </dl>
         </template>
 
@@ -81,12 +83,12 @@
           <dl class="facts">
             <div><dt>Booster</dt><dd>{{ L.booster.serial_number }}</dd></div>
             <div><dt>This flight</dt><dd>{{ ordinal(L.booster.launcher_flight_number) }}</dd></div>
-            <div><dt>Since last flight</dt><dd>{{ L.booster.turn_around_time }}</dd></div>
-            <div><dt>Last flew on</dt><dd>{{ L.booster.previous_flight }}</dd></div>
+            <div v-if="L.booster.turn_around_time"><dt>Since last flight</dt><dd>{{ L.booster.turn_around_time }}</dd></div>
+            <div v-if="L.booster.previous_flight"><dt>Last flew on</dt><dd>{{ L.booster.previous_flight }}</dd></div>
           </dl>
-          <div class="panel">
+          <div v-if="L.booster.landing" class="panel">
             <b>Landing on {{ L.booster.landing.location }}</b>
-            <span class="muted">Droneship {{ L.booster.landing.abbrev }}, {{ thousands(L.booster.landing.downrange_distance) }} km downrange</span>
+            <span class="muted">{{ L.booster.landing.type }} {{ L.booster.landing.abbrev }}<template v-if="L.booster.landing.downrange_distance">, {{ thousands(L.booster.landing.downrange_distance) }} km downrange</template></span>
           </div>
         </template>
 
@@ -99,13 +101,13 @@
               <p>{{ L.pad.location }}</p>
               <template v-if="L.stats">
                 <p>{{ thousands(L.stats.pad_launch_attempt_count) }} launches from this pad</p>
-                <p>Pad turnaround {{ L.stats.pad_turnaround }}</p>
+                <p v-if="L.stats.pad_turnaround">Pad turnaround {{ L.stats.pad_turnaround }}</p>
               </template>
             </ion-label>
           </ion-item>
         </ion-list>
 
-        <template v-if="L.timeline">
+        <template v-if="L.timeline?.length">
           <h2 class="section-title">Timeline</h2>
           <LaunchTimeline :launch-id="L.id" />
         </template>
@@ -123,7 +125,7 @@
           </ion-list>
         </template>
 
-        <template v-if="L.updates">
+        <template v-if="L.updates?.length">
           <h2 class="section-title">Updates</h2>
           <ion-list class="inset">
             <ion-item v-for="u in L.updates" :key="u.created_on">
@@ -135,21 +137,21 @@
           </ion-list>
         </template>
 
-        <h2 class="section-title">Links</h2>
-        <ion-list class="inset">
-          <template v-if="L.info_urls">
-            <ion-item v-for="u in L.info_urls" :key="u.title" button>
+        <template v-if="L.info_urls?.length || L.flightclub_url">
+          <h2 class="section-title">Links</h2>
+          <ion-list class="inset">
+            <ion-item v-for="u in L.info_urls" :key="u.url" :href="u.url" target="_blank" :detail="false">
               <ion-icon slot="start" :icon="globeOutline" />
               <ion-label>{{ u.title }} on {{ u.source }}</ion-label>
               <ion-icon slot="end" :icon="openOutline" class="muted" />
             </ion-item>
-          </template>
-          <ion-item button>
-            <ion-icon slot="start" :icon="analyticsOutline" />
-            <ion-label>Trajectory on Flight Club</ion-label>
-            <ion-icon slot="end" :icon="openOutline" class="muted" />
-          </ion-item>
-        </ion-list>
+            <ion-item v-if="L.flightclub_url" :href="L.flightclub_url" target="_blank" :detail="false">
+              <ion-icon slot="start" :icon="analyticsOutline" />
+              <ion-label>Trajectory on Flight Club</ion-label>
+              <ion-icon slot="end" :icon="openOutline" class="muted" />
+            </ion-item>
+          </ion-list>
+        </template>
         <p v-if="L.stats" class="prose muted year-count">{{ L.provider.name }}'s {{ ordinal(L.stats.agency_launch_attempt_count_year) }} launch this year.</p>
       </template>
     </ion-content>
@@ -164,7 +166,7 @@ import { analyticsOutline, globeOutline, notificationsOutline, openOutline, play
 import CountdownClock from '@/components/CountdownClock.vue';
 import LaunchTimeline from '@/components/LaunchTimeline.vue';
 import PadMap from '@/components/PadMap.vue';
-import { launches, news } from '@/data';
+import { launches, launchesLoaded, news } from '@/data';
 import { clockTime, netLabel, ordinal, thousands, timeAgo, userTz } from '@/utils/format';
 
 // read once: Ionic keeps this page alive while the global route moves on
