@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Launches</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/css/ionic.bundle.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/css/palettes/dark.system.css">
+  <link rel="stylesheet" href="../shared/theme.css">
+  <script>window.Ionic = { config: { mode: "ios" } };</script>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/dist/ionic/ionic.esm.js"></script>
+  <style>
+    .chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 16px 0; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chips ion-chip { flex: none; margin: 0; font-weight: 600; }
+    .chips ion-chip[aria-pressed="true"] { --background: var(--backdrop); --color: var(--backdrop-text); }
+    @media (prefers-color-scheme: dark) { .chips ion-chip[aria-pressed="true"] { --background: var(--accent); --color: var(--backdrop); } }
+    .when { text-align: right; flex: none; margin-left: 10px; }
+    .when b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+    .when .status { font-size: 12px; margin-top: 3px; }
+    ion-item .mark { margin-right: 12px; }
+  </style>
+</head>
+<body>
+<ion-app>
+  <div class="ion-page">
+    <ion-header translucent="true">
+      <ion-toolbar><ion-title>Launches</ion-title></ion-toolbar>
+    </ion-header>
+    <ion-content fullscreen="true">
+      <ion-header collapse="condense">
+        <ion-toolbar><ion-title size="large">Launches</ion-title></ion-toolbar>
+      </ion-header>
+
+      <a id="next" class="clock-card" href="launch.html"></a>
+
+      <div class="chips" id="chips" role="group" aria-label="Filter by provider"></div>
+      <div id="list"></div>
+      <p class="mock-note">Mockup with fake data. US launch providers only.</p>
+    </ion-content>
+    <ion-footer>
+      <ion-tab-bar selected-tab="launches">
+        <ion-tab-button tab="launches" href="launches.html"><ion-icon name="rocket-outline"></ion-icon><ion-label>Launches</ion-label></ion-tab-button>
+        <ion-tab-button tab="news" href="news.html"><ion-icon name="newspaper-outline"></ion-icon><ion-label>News</ion-label></ion-tab-button>
+        <ion-tab-button tab="iss" href="iss.html"><ion-icon name="planet-outline"></ion-icon><ion-label>ISS</ion-label></ion-tab-button>
+      </ion-tab-bar>
+    </ion-footer>
+  </div>
+</ion-app>
+
+<script type="module">
+  import { launches, providers } from "../shared/fake-data.js";
+  import { esc, tickClocks, netLabel, dayGroup } from "../shared/ui.js";
+
+  const [next] = launches;
+  const p = providers[next.provider];
+  document.getElementById("next").href = `launch.html?id=${next.id}`;
+  document.getElementById("next").innerHTML = `
+    <div class="clock" data-net="${next.net}"></div>
+    <h2>${esc(next.name)}</h2>
+    <p>${esc(next.rocket)} from ${esc(next.pad.location)}</p>
+    <div class="card-foot">
+      <span class="status ${next.status.key}">${esc(next.status.name)}</span>
+      <span>${esc(netLabel(next, Intl.DateTimeFormat().resolvedOptions().timeZone))}</span>
+    </div>`;
+
+  let filter = null;
+  const chips = document.getElementById("chips");
+  const used = [...new Set(launches.map((l) => l.provider))];
+  chips.innerHTML = [`<ion-chip data-p="" aria-pressed="true">All</ion-chip>`]
+    .concat(used.map((id) => `<ion-chip data-p="${id}" aria-pressed="false">${esc(providers[id].name)}</ion-chip>`)).join("");
+  chips.addEventListener("click", (e) => {
+    const chip = e.target.closest("ion-chip");
+    if (!chip) return;
+    filter = chip.dataset.p ? +chip.dataset.p : null;
+    chips.querySelectorAll("ion-chip").forEach((c) => c.setAttribute("aria-pressed", String(c === chip)));
+    render();
+  });
+
+  function render() {
+    const rows = launches.slice(1).filter((l) => !filter || l.provider === filter);
+    const groups = new Map();
+    for (const l of rows) {
+      const key = l.net_precision === "Month" ? "Later" : dayGroup(l.net);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(l);
+    }
+    document.getElementById("list").innerHTML = rows.length ? [...groups].map(([day, items]) => `
+      <h3 class="day-label">${esc(day)}</h3>
+      <ion-list class="inset" lines="inset">
+        ${items.map((l) => {
+          const pr = providers[l.provider];
+          const time = l.net_precision === "Minute" || l.net_precision === "Hour"
+            ? new Date(l.net).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+            : l.net_precision === "Month" ? new Date(l.net).toLocaleDateString("en-US", { month: "short" }) : "Time TBD";
+          return `
+          <ion-item href="launch.html?id=${l.id}" detail="false">
+            <div class="mark" slot="start" aria-hidden="true">${esc(pr.abbrev)}</div>
+            <ion-label>
+              <h3>${esc(l.name)}</h3>
+              <p>${esc(l.rocket)}</p>
+              <p>${esc(l.pad.location)}</p>
+            </ion-label>
+            <div class="when" slot="end"><b>${esc(time)}</b><span class="status ${l.status.key}">${esc(l.status.abbrev)}</span></div>
+          </ion-item>`;
+        }).join("")}
+      </ion-list>`).join("")
+      : `<p class="prose muted" style="margin-top:24px">No upcoming launches from this provider. Pick another one above.</p>`;
+  }
+  render();
+  tickClocks();
+</script>
+</body>
+</html>

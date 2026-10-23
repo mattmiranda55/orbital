@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ISS</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/css/ionic.bundle.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/css/palettes/dark.system.css">
+  <link rel="stylesheet" href="../shared/theme.css">
+  <script>window.Ionic = { config: { mode: "ios" } };</script>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/dist/ionic/ionic.esm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <style>
+    .globe { position: relative; margin: 8px 16px 0; border-radius: 20px; background: var(--backdrop); overflow: hidden; }
+    .globe canvas { display: block; width: 100%; aspect-ratio: 1; }
+    .globe .pos { position: absolute; left: 16px; bottom: 14px; color: var(--backdrop-text); font-size: 13px; }
+    .globe .pos b { display: block; font-family: var(--font-display); font-size: 22px; font-stretch: var(--display-stretch); font-weight: 750; font-variant-numeric: tabular-nums; }
+    .globe .legend { position: absolute; right: 16px; bottom: 14px; color: var(--backdrop-muted); font-size: 12px; text-align: right; line-height: 1.6; }
+    .globe .legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--accent); vertical-align: middle; margin-right: 6px; }
+    .globe .legend i.next { border-top-style: dashed; opacity: 0.7; }
+    .facts { margin-top: 12px; }
+    .crew-group { margin: 14px 20px 6px; font-size: 14px; color: var(--muted); }
+    .crew-group b { color: var(--ion-text-color); font-weight: 600; }
+  </style>
+</head>
+<body>
+<ion-app>
+  <div class="ion-page">
+    <ion-header translucent="true">
+      <ion-toolbar><ion-title>ISS</ion-title></ion-toolbar>
+    </ion-header>
+    <ion-content fullscreen="true">
+      <ion-header collapse="condense">
+        <ion-toolbar><ion-title size="large">ISS</ion-title></ion-toolbar>
+      </ion-header>
+
+      <div class="globe">
+        <canvas id="globe" role="img" aria-label="Globe showing the station's position and ground track"></canvas>
+        <div class="pos"><span>Now over</span><b id="latlon"></b></div>
+        <div class="legend"><span><i></i>Last 45 min</span><br><span><i class="next"></i>Next 45 min</span></div>
+      </div>
+      <dl class="facts" id="facts"></dl>
+
+      <ion-list class="inset" style="margin-top:20px">
+        <ion-item href="iss-3d.html" detail="true">
+          <ion-icon slot="start" name="cube-outline" color="primary"></ion-icon>
+          <ion-label><h3>Station in 3D</h3><p id="docked-sub"></p></ion-label>
+        </ion-item>
+      </ion-list>
+
+      <h2 class="section-title" id="crew-title">On board</h2>
+      <div id="crew"></div>
+      <p class="mock-note">Mockup with fake data. Position comes from a fake circular orbit; the app uses CelesTrak TLE + satellite.js.</p>
+    </ion-content>
+    <ion-footer>
+      <ion-tab-bar selected-tab="iss">
+        <ion-tab-button tab="launches" href="launches.html"><ion-icon name="rocket-outline"></ion-icon><ion-label>Launches</ion-label></ion-tab-button>
+        <ion-tab-button tab="news" href="news.html"><ion-icon name="newspaper-outline"></ion-icon><ion-label>News</ion-label></ion-tab-button>
+        <ion-tab-button tab="iss" href="iss.html"><ion-icon name="planet-outline"></ion-icon><ion-label>ISS</ion-label></ion-tab-button>
+      </ion-tab-bar>
+    </ion-footer>
+  </div>
+</ion-app>
+
+<script type="module">
+  import { iss } from "../shared/fake-data.js";
+  import { esc, initials, cssVar } from "../shared/ui.js";
+
+  const { orbit } = iss;
+  document.getElementById("facts").innerHTML = `
+    <div><dt>Altitude</dt><dd>${orbit.altitude_km} km</dd></div>
+    <div><dt>Speed</dt><dd>${orbit.speed_kmh.toLocaleString("en-US")} km/h</dd></div>
+    <div><dt>One orbit</dt><dd>${Math.round(orbit.period_min)} min</dd></div>
+    <div><dt>Crew</dt><dd>${iss.onboard_crew}</dd></div>`;
+  document.getElementById("docked-sub").textContent = `${iss.docked.length} vehicles docked. Tap modules to learn what they do.`;
+
+  // crew grouped by the vehicle they arrived on
+  document.getElementById("crew-title").textContent = `On board, ${iss.expedition.name}`;
+  document.getElementById("crew").innerHTML = iss.docked.filter((d) => d.crew.length).map((d) => `
+    <p class="crew-group">Arrived on <b>${esc(d.vehicle)}</b>${d.flight !== d.vehicle ? ` (${esc(d.flight)})` : ""}</p>
+    <ion-list class="inset">
+      ${d.crew.map((c) => `
+      <ion-item button detail="false">
+        <div class="avatar" slot="start" style="--tone:${c.tone}" aria-hidden="true">${initials(c.name)}</div>
+        <ion-label><h3>${esc(c.name)}</h3><p>${esc(c.role)}, ${esc(c.agency)}</p></ion-label>
+      </ion-item>`).join("")}
+    </ion-list>`).join("");
+
+  // fake circular orbit: good enough to show the ground track shape
+  const inc = (orbit.inclination * Math.PI) / 180;
+  const T = orbit.period_min * 60;
+  const we = (2 * Math.PI) / 86164;
+  const t0 = Date.now() / 1000;
+  const u0 = 0.6, lon0 = -2.2;
+  function subpoint(t) {
+    const u = u0 + (2 * Math.PI * t) / T;
+    const lat = Math.asin(Math.sin(inc) * Math.sin(u));
+    const lon = lon0 + Math.atan2(Math.cos(inc) * Math.sin(u), Math.cos(u)) - we * t;
+    return [((((lon * 180) / Math.PI + 540) % 360) - 180), (lat * 180) / Math.PI];
+  }
+
+  const world = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json").then((r) => r.json());
+  const land = topojson.feature(world, world.objects.land);
+  const canvas = document.getElementById("globe");
+  const ctx = canvas.getContext("2d");
+  const proj = d3.geoOrthographic().clipAngle(90);
+  const path = d3.geoPath(proj, ctx);
+  const graticule = d3.geoGraticule10();
+  const C = { sea: cssVar("--sea"), land: cssVar("--land"), accent: cssVar("--accent"), backdrop: cssVar("--backdrop"), text: cssVar("--backdrop-text") };
+
+  function draw() {
+    const size = canvas.clientWidth, dpr = devicePixelRatio || 1;
+    if (canvas.width !== size * dpr) { canvas.width = canvas.height = size * dpr; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+
+    const t = Date.now() / 1000 - t0;
+    const [lon, lat] = subpoint(t);
+    proj.translate([size / 2, size / 2 - 10]).scale(size * 0.4).rotate([-lon, -lat * 0.6]);
+
+    ctx.beginPath(); path({ type: "Sphere" }); ctx.fillStyle = C.sea; ctx.fill();
+    ctx.globalAlpha = 0.07; ctx.beginPath(); path(graticule); ctx.strokeStyle = C.text; ctx.lineWidth = 1; ctx.stroke();
+    ctx.globalAlpha = 1; ctx.beginPath(); path(land); ctx.fillStyle = C.land; ctx.fill();
+
+    const track = (from, to) => ({ type: "LineString", coordinates: d3.range(from, to, 30).map((s) => subpoint(t + s)) });
+    ctx.lineWidth = 2; ctx.strokeStyle = C.accent;
+    ctx.setLineDash([]); ctx.beginPath(); path(track(-2700, 1)); ctx.stroke();
+    ctx.globalAlpha = 0.6; ctx.setLineDash([5, 5]); ctx.beginPath(); path(track(0, 2701)); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.setLineDash([]);
+
+    const [x, y] = proj([lon, lat]);
+    ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.arc(x, y, 13, 0, 2 * Math.PI); ctx.fillStyle = C.accent; ctx.fill();
+    ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(x, y, 6, 0, 2 * Math.PI); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = C.backdrop; ctx.stroke();
+
+    const ns = lat >= 0 ? "N" : "S", ew = lon >= 0 ? "E" : "W";
+    document.getElementById("latlon").textContent = `${Math.abs(lat).toFixed(1)}° ${ns}, ${Math.abs(lon).toFixed(1)}° ${ew}`;
+  }
+  draw();
+  setInterval(draw, 1000);
+  addEventListener("resize", draw);
+</script>
+</body>
+</html>

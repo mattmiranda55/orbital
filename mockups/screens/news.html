@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>News</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/css/ionic.bundle.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/css/palettes/dark.system.css">
+  <link rel="stylesheet" href="../shared/theme.css">
+  <script>window.Ionic = { config: { mode: "ios" } };</script>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/dist/ionic/ionic.esm.js"></script>
+  <style>
+    .lead { display: block; margin: 8px 16px 8px; border-radius: 18px; overflow: hidden; background: var(--ion-item-background); color: inherit; text-decoration: none; }
+    .lead .art { height: 190px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) var(--tone), var(--backdrop-raised)), var(--backdrop)); }
+    .lead div.body { padding: 14px 16px 16px; }
+    .lead h2 { margin: 0 0 6px; font-size: 22px; font-weight: 750; line-height: 1.2; }
+    .lead p { margin: 0 0 8px; font-size: 15px; line-height: 1.45; color: var(--muted); }
+    .src { font-size: 13px; color: var(--muted); }
+    .src b { color: var(--ion-text-color); font-weight: 600; }
+    .tag { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: rgba(var(--ion-color-primary-rgb), 0.14); color: var(--ion-color-primary); text-decoration: none; }
+    ion-item .thumb { margin: 10px 12px 10px 0; }
+  </style>
+</head>
+<body>
+<ion-app>
+  <div class="ion-page">
+    <ion-header translucent="true">
+      <ion-toolbar><ion-title>News</ion-title></ion-toolbar>
+    </ion-header>
+    <ion-content fullscreen="true">
+      <ion-refresher slot="fixed" id="refresher"><ion-refresher-content></ion-refresher-content></ion-refresher>
+      <ion-header collapse="condense">
+        <ion-toolbar><ion-title size="large">News</ion-title></ion-toolbar>
+      </ion-header>
+      <div id="feed"></div>
+      <p class="mock-note">Mockup with fake data. Articles open in the browser; source: Spaceflight News API.</p>
+    </ion-content>
+    <ion-footer>
+      <ion-tab-bar selected-tab="news">
+        <ion-tab-button tab="launches" href="launches.html"><ion-icon name="rocket-outline"></ion-icon><ion-label>Launches</ion-label></ion-tab-button>
+        <ion-tab-button tab="news" href="news.html"><ion-icon name="newspaper-outline"></ion-icon><ion-label>News</ion-label></ion-tab-button>
+        <ion-tab-button tab="iss" href="iss.html"><ion-icon name="planet-outline"></ion-icon><ion-label>ISS</ion-label></ion-tab-button>
+      </ion-tab-bar>
+    </ion-footer>
+  </div>
+</ion-app>
+
+<script type="module">
+  import { news, launches } from "../shared/fake-data.js";
+  import { esc, timeAgo } from "../shared/ui.js";
+
+  // an article tagged with a tracked launch links to that launch's detail page
+  const launchTag = (a) => {
+    const l = launches.find((x) => a.launches.includes(x.id));
+    return l ? `<a class="tag" href="launch.html?id=${l.id}">${esc(l.name)}</a>` : "";
+  };
+
+  const [lead, ...rest] = news;
+  document.getElementById("feed").innerHTML = `
+    <a class="lead" href="#">
+      <div class="art" style="--tone:${lead.tone}" aria-hidden="true"></div>
+      <div class="body">
+        <h2>${esc(lead.title)}</h2>
+        <p>${esc(lead.summary)}</p>
+        <span class="src"><b>${esc(lead.news_site)}</b>, ${timeAgo(lead.published_at)}</span>
+      </div>
+    </a>
+    <ion-list class="inset" lines="inset" style="margin-top:16px">
+      ${rest.map((a) => `
+      <ion-item button detail="false">
+        <ion-label class="ion-text-wrap">
+          <h3>${esc(a.title)}</h3>
+          <p class="src"><b>${esc(a.news_site)}</b>, ${timeAgo(a.published_at)}</p>
+          ${launchTag(a)}
+        </ion-label>
+        <div class="thumb" slot="end" style="--tone:${a.tone}" aria-hidden="true"></div>
+      </ion-item>`).join("")}
+    </ion-list>`;
+
+  document.getElementById("refresher").addEventListener("ionRefresh", (e) => setTimeout(() => e.target.complete(), 800));
+</script>
+</body>
+</html>

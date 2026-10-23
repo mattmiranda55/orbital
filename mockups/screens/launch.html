@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Launch detail</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/css/ionic.bundle.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/css/palettes/dark.system.css">
+  <link rel="stylesheet" href="../shared/theme.css">
+  <script>window.Ionic = { config: { mode: "ios" } };</script>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/dist/ionic/ionic.esm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <style>
+    .head { display: flex; gap: 12px; align-items: center; margin: 8px 20px 0; }
+    .head p { margin: 0; font-size: 14px; color: var(--muted); }
+    h1.title { margin: 10px 20px 2px; font-size: 30px; font-weight: 800; line-height: 1.1; letter-spacing: -0.01em; }
+    .sub { margin: 0 20px; color: var(--muted); font-size: 15px; }
+    .clock-card { margin-top: 18px; }
+    .clock-card .times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; font-size: 13px; color: var(--backdrop-muted); }
+    .clock-card .times b { display: block; color: var(--backdrop-text); font-size: 15px; font-weight: 600; }
+    .map { margin: 0 16px; border-radius: 14px; overflow: hidden; background: var(--backdrop); }
+    .map svg { display: block; width: 100%; height: auto; }
+    /* side-scrolling timeline: one column per step, a rail through the nodes, the live step centred */
+    .htl { position: relative; display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 20px 6px; scrollbar-width: none; }
+    .htl::-webkit-scrollbar { display: none; }
+    .step { position: relative; flex: 0 0 132px; padding-right: 14px; scroll-snap-align: center; --p: 0; }
+    .step .t { display: block; height: 22px; font-family: var(--font-display); font-stretch: var(--display-stretch); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .step::before, .step::after { content: ""; position: absolute; top: 30px; left: 6px; height: 2px; width: 100%; background: var(--hairline); }
+    .step::after { width: calc(100% * var(--p)); background: var(--accent-ink); }
+    .step:last-child::before, .step:last-child::after { display: none; }
+    .step .node { display: block; width: 12px; height: 12px; margin: 3px 0 10px; border-radius: 50%; background: var(--ion-background-color); border: 2px solid var(--tbd); box-sizing: border-box; position: relative; z-index: 1; }
+    .step b { display: block; font-size: 15px; font-weight: 650; line-height: 1.25; }
+    .step p { margin: 3px 0 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
+    .step.done::before { background: var(--accent-ink); }
+    .step.done .node { background: var(--accent-ink); border-color: var(--accent-ink); }
+    .step.done b, .step.done .t { color: var(--muted); }
+    .step.current .node { width: 16px; height: 16px; margin: 1px 0 8px -2px; background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent); }
+    .step.current .t, .step.current b { color: var(--accent-ink); }
+    .live-badge { color: var(--accent-ink); font-weight: 600; }
+    .landing { margin: 10px 16px 0; padding: 12px 14px; border-radius: 14px; background: var(--ion-item-background); font-size: 15px; line-height: 1.45; }
+    .landing b { display: block; font-size: 17px; }
+    .bar { height: 8px; border-radius: 4px; background: var(--hairline); overflow: hidden; margin-top: 8px; }
+    .bar i { display: block; height: 100%; background: var(--go); }
+  </style>
+</head>
+<body>
+<ion-app>
+  <div class="ion-page">
+    <ion-header translucent="true">
+      <ion-toolbar>
+        <ion-buttons slot="start">
+          <ion-button href="launches.html"><ion-icon slot="start" name="chevron-back"></ion-icon>Launches</ion-button>
+        </ion-buttons>
+        <ion-buttons slot="end">
+          <ion-button aria-label="Notify me about this launch"><ion-icon slot="icon-only" name="notifications-outline"></ion-icon></ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content fullscreen="true">
+      <div id="page"></div>
+      <p class="mock-note">Mockup with fake data. Field names follow LL2 <code>mode=detailed</code>.</p>
+    </ion-content>
+  </div>
+</ion-app>
+
+<script type="module">
+  import { launches, providers, news } from "../shared/fake-data.js";
+  import { esc, tickClocks, netLabel, relTime, relSeconds, timeAgo, ordinal } from "../shared/ui.js";
+
+  const params = new URLSearchParams(location.search);
+  let L = launches.find((l) => l.id === params.get("id")) ?? launches[0];
+  // mockup only: ?live pretends liftoff was 65 s ago, to show the timeline mid-launch
+  if (params.has("live")) {
+    const net = new Date(Date.now() - 65e3).toISOString();
+    L = { ...L, net, window_start: net, status: { key: "go", name: "Launch in progress", abbrev: "Flying" },
+          vid_urls: L.vid_urls?.map((v) => ({ ...v, live: true })) };
+  }
+  const P = providers[L.provider];
+  const userTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const related = news.filter((a) => a.launches.includes(L.id));
+  const C = L.configuration, B = L.booster;
+  const km = (n) => n.toLocaleString("en-US");
+  const section = (title, body) => body ? `<h2 class="section-title">${title}</h2>${body}` : "";
+
+  document.title = L.name;
+  document.getElementById("page").innerHTML = `
+    <div class="head">
+      <div class="mark" aria-hidden="true">${esc(P.abbrev)}</div>
+      <p>${esc(P.name)}<br>${esc(L.rocket)}</p>
+    </div>
+    <h1 class="title">${esc(L.name)}</h1>
+    <p class="sub"><span class="status ${L.status.key}">${esc(L.status.name)}</span></p>
+
+    <div class="clock-card">
+      <div class="clock" style="font-size:calc(var(--clock-size) * 0.875)" data-net="${L.net}"></div>
+      <div class="times">
+        <div>Your time<b>${esc(netLabel(L, userTz))}</b></div>
+        <div>At the pad<b>${esc(netLabel(L, L.pad.tz))}</b></div>
+      </div>
+      ${L.window_end ? `<div class="card-foot"><span>Window</span><span>${new Date(L.window_start).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} to ${new Date(L.window_end).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</span></div>` : ""}
+    </div>
+
+    ${section("Watch", L.vid_urls ? `<ion-list class="inset">${L.vid_urls.map((v) => `
+      <ion-item button detail="true">
+        <ion-icon slot="start" name="play-circle" color="primary"></ion-icon>
+        <ion-label><h3>${esc(v.title)}</h3><p>${v.live ? `<span class="live-badge">Live now</span> on ${esc(v.source)}` : `${esc(v.publisher)} on ${esc(v.source)}, starts ${new Date(v.start_time).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`}</p></ion-label>
+      </ion-item>`).join("")}</ion-list>` : "")}
+
+    ${section("Mission", `<p class="prose">${esc(L.mission.description)}</p>
+      <dl class="facts" style="margin-top:14px">
+        <div><dt>Type</dt><dd>${esc(L.mission.type)}</dd></div>
+        <div><dt>Orbit</dt><dd>${esc(L.mission.orbit.name)}</dd></div>
+      </dl>`)}
+
+    ${section("Weather", L.probability != null ? `
+      <div class="landing"><b>${L.probability}% chance of acceptable weather</b><div class="bar"><i style="width:${L.probability}%"></i></div>
+      <p class="muted" style="margin:8px 0 0">${esc(L.weather_concerns)}</p></div>` : "")}
+
+    ${section("Rocket", C ? `<p class="prose">${esc(C.description)}</p>
+      <dl class="facts" style="margin-top:14px">
+        <div><dt>Height</dt><dd>${C.length} m</dd></div>
+        <div><dt>Diameter</dt><dd>${C.diameter} m</dd></div>
+        <div><dt>To low Earth orbit</dt><dd>${km(C.leo_capacity)} kg</dd></div>
+        <div><dt>To GTO</dt><dd>${km(C.gto_capacity)} kg</dd></div>
+        <div><dt>Launches</dt><dd>${C.successful_launches + C.failed_launches} (${C.failed_launches} failed)</dd></div>
+        <div><dt>Landings</dt><dd>${C.successful_landings} of ${C.attempted_landings}</dd></div>
+      </dl>` : "")}
+
+    ${section("Booster", B ? `
+      <dl class="facts">
+        <div><dt>Booster</dt><dd>${esc(B.serial_number)}</dd></div>
+        <div><dt>This flight</dt><dd>${ordinal(B.launcher_flight_number)}</dd></div>
+        <div><dt>Since last flight</dt><dd>${esc(B.turn_around_time)}</dd></div>
+        <div><dt>Last flew on</dt><dd>${esc(B.previous_flight)}</dd></div>
+      </dl>
+      <div class="landing"><b>Landing on ${esc(B.landing.location)}</b>
+        <span class="muted">Droneship ${esc(B.landing.abbrev)}, ${km(B.landing.downrange_distance)} km downrange</span></div>` : "")}
+
+    ${section("Launch pad", `
+      <div class="map" id="map" role="img" aria-label="Map of ${esc(L.pad.location)}"></div>
+      <ion-list class="inset" style="margin-top:10px">
+        <ion-item><ion-label><h3>${esc(L.pad.name)}</h3><p>${esc(L.pad.location)}</p>${L.stats ? `<p>${km(L.stats.pad_launch_attempt_count)} launches from this pad</p><p>Pad turnaround ${esc(L.stats.pad_turnaround)}</p>` : ""}</ion-label></ion-item>
+      </ion-list>`)}
+
+    ${section("Timeline", L.timeline ? `<div class="htl" id="htl" role="list" aria-label="Launch timeline">${L.timeline.map((s) => `
+      <div class="step" role="listitem" data-t="${relSeconds(s.relative_time)}">
+        <span class="t">${relTime(s.relative_time)}</span><span class="node" aria-hidden="true"></span>
+        <b>${esc(s.type.abbrev)}</b>${s.type.description ? `<p>${esc(s.type.description)}</p>` : ""}
+      </div>`).join("")}</div>` : "")}
+
+    ${section("Related news", related.length ? `<ion-list class="inset">${related.map((a) => `
+      <ion-item button detail="false">
+        <div class="thumb" slot="start" style="--tone:${a.tone};width:56px;height:56px" aria-hidden="true"></div>
+        <ion-label class="ion-text-wrap"><h3>${esc(a.title)}</h3><p>${esc(a.news_site)}, ${timeAgo(a.published_at)}</p></ion-label>
+      </ion-item>`).join("")}</ion-list>` : "")}
+
+    ${section("Updates", L.updates ? `<ion-list class="inset">${L.updates.map((u) => `
+      <ion-item><ion-label class="ion-text-wrap"><h3>${esc(u.comment)}</h3><p>${timeAgo(u.created_on)}</p></ion-label></ion-item>`).join("")}</ion-list>` : "")}
+
+    ${section("Links", `<ion-list class="inset">
+      ${(L.info_urls ?? []).map((u) => `<ion-item button><ion-icon slot="start" name="globe-outline"></ion-icon><ion-label>${esc(u.title)} on ${esc(u.source)}</ion-label><ion-icon slot="end" name="open-outline" class="muted"></ion-icon></ion-item>`).join("")}
+      <ion-item button><ion-icon slot="start" name="analytics-outline"></ion-icon><ion-label>Trajectory on Flight Club</ion-label><ion-icon slot="end" name="open-outline" class="muted"></ion-icon></ion-item>
+    </ion-list>`)}
+    ${L.stats ? `<p class="prose muted" style="margin-top:20px;font-size:14px">${P.name}'s ${ordinal(L.stats.agency_launch_attempt_count_year)} launch this year.</p>` : ""}
+  `;
+  tickClocks();
+
+  // timeline: mark passed / current steps; while the launch is happening keep the current step centred,
+  // but leave the user alone for a few seconds after they scroll it themselves
+  const htl = document.getElementById("htl");
+  if (htl) {
+    const steps = [...htl.children];
+    const times = steps.map((el) => +el.dataset.t);
+    let idleAt = 0;
+    const touched = () => { idleAt = Date.now() + 6000; };
+    ["pointerdown", "wheel", "touchstart"].forEach((ev) => htl.addEventListener(ev, touched, { passive: true }));
+
+    const update = (instant) => {
+      const t = (Date.now() - new Date(L.net).getTime()) / 1000;
+      const active = t >= times[0] && t <= times.at(-1) + 300;
+      const cur = times.findLastIndex((s) => s <= t);
+      steps.forEach((el, i) => {
+        el.classList.toggle("done", i < cur || (!active && i <= cur));
+        el.classList.toggle("current", active && i === cur);
+        el.toggleAttribute("aria-current", active && i === cur);
+        const span = times[i + 1] - times[i];
+        el.style.setProperty("--p", i === cur && span ? Math.min(1, (t - times[i]) / span) : 0);
+      });
+      // re-check every tick rather than once per step: an early scroll can be lost while Ionic lays out
+      if (active && Date.now() > idleAt) {
+        const el = steps[cur];
+        const left = Math.max(0, Math.min(el.offsetLeft - (htl.clientWidth - el.offsetWidth) / 2, htl.scrollWidth - htl.clientWidth));
+        if (Math.abs(htl.scrollLeft - left) > 4) htl.scrollTo({ left, behavior: instant ? "instant" : "smooth" });
+      }
+    };
+    await customElements.whenDefined("ion-content");
+    const content = document.querySelector("ion-content");
+    await content.componentOnReady();
+    update(true);
+    setInterval(update, 1000);
+    // mockup only: in ?live mode open the page scrolled to the timeline
+    if (params.has("live")) {
+      const scroller = await content.getScrollElement();
+      const title = htl.previousElementSibling;
+      scroller.scrollTop += title.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 60;
+    }
+  }
+
+  // pad map: land from Natural Earth 110m, centred on the pad
+  const world = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json").then((r) => r.json());
+  const land = topojson.feature(world, world.objects.land);
+  const w = 358, hgt = 170;
+  const proj = d3.geoMercator().center([L.pad.lon, L.pad.lat]).scale(520).translate([w / 2, hgt / 2]);
+  const path = d3.geoPath(proj);
+  const [x, y] = proj([L.pad.lon, L.pad.lat]);
+  document.getElementById("map").innerHTML = `
+    <svg viewBox="0 0 ${w} ${hgt}" aria-hidden="true">
+      <path d="${path(d3.geoGraticule10())}" fill="none" style="stroke: color-mix(in srgb, var(--backdrop-text) 8%, transparent)"/>
+      <path d="${path(land)}" style="fill: var(--land); stroke: var(--land-edge)" stroke-width="0.6"/>
+      <circle cx="${x}" cy="${y}" r="14" style="fill: color-mix(in srgb, var(--accent) 18%, transparent)"/>
+      <circle cx="${x}" cy="${y}" r="5" style="fill: var(--accent); stroke: var(--backdrop)" stroke-width="2"/>
+    </svg>`;
+</script>
+</body>
+</html>

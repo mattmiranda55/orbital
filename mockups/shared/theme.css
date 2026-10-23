@@ -1,0 +1,140 @@
+@import url("https://cdn.jsdelivr.net/npm/dseg@0.46.0/css/dseg.css");
+
+/* Launch tracker mockups: tokens + Ionic overrides.
+   Fonts: SF Pro (the iOS system font) for all text and numbers, seven-segment DSEG7 for the countdown clock.
+   Colours: screens only use the semantic tokens below, so a palette change happens here alone;
+   canvas / three.js code reads them with cssVar() from ui.js. */
+
+:root, :root.ios, :root.md {
+  /* type */
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-display: var(--font-body); /* small numbers: timeline times, telemetry, provider marks */
+  --display-stretch: normal;
+  --font-clock: "DSEG7-Classic", var(--font-body);
+  --clock-stretch: normal;
+  --clock-weight: 700;
+  --clock-size: 50px; /* sized so "T−09:31:12" fits a 390px-wide phone */
+
+  /* Ionic reads its variables from the semantic tokens. This block loads after Ionic's dark palette
+     with the same specificity, so it wins in both modes. */
+  --ion-font-family: var(--font-body);
+  --ion-background-color: var(--page);
+  --ion-background-color-rgb: var(--page-rgb);
+  --ion-text-color: var(--text);
+  --ion-text-color-rgb: var(--text-rgb);
+  --ion-item-background: var(--surface);
+  --ion-card-background: var(--surface);
+  --ion-toolbar-background: color-mix(in srgb, var(--page) 86%, transparent);
+  --ion-tab-bar-background: color-mix(in srgb, var(--surface) 92%, transparent);
+  --ion-tab-bar-color-selected: var(--tab-selected);
+  --ion-color-primary: var(--primary);
+  --ion-color-primary-rgb: var(--primary-rgb);
+  --ion-color-primary-contrast: var(--primary-contrast);
+  --ion-color-primary-contrast-rgb: var(--primary-contrast-rgb);
+  --ion-color-primary-shade: color-mix(in srgb, var(--primary) 88%, black);
+  --ion-color-primary-tint: color-mix(in srgb, var(--primary) 88%, white);
+}
+
+/* ---------- palette: Shuttle (thermal-tile black, orbiter white, external-tank orange) ----------
+   --page/--surface/--text...: app chrome, per light/dark
+   --backdrop*: the always-dark panels (clock card, globe, 3D view, map)
+   --accent: the clock and live states only; --accent-ink: accent used as text on the page
+   --*-bright: status colours on the backdrop; --sea/--land: globe and pad map */
+:root, :root.ios, :root.md {
+  --backdrop: #141312; --backdrop-raised: #24221f; --backdrop-text: #f2eee8; --backdrop-muted: #a8a196;
+  --accent: #ff7a1a; --go-bright: #4cc27f; --hold-bright: #ff5f57; --tbd-bright: #9b958c;
+  --sea: #1d1c1a; --land: #403b35; --land-edge: #57504a;
+
+  --page: #eeedea; --page-rgb: 238, 237, 234; --surface: #ffffff;
+  --text: #1b1916; --text-rgb: 27, 25, 22; --muted: #6e675e; --hairline: rgba(27, 25, 22, 0.1);
+  --primary: #b8541a; --primary-rgb: 184, 84, 26; --primary-contrast: #ffffff; --primary-contrast-rgb: 255, 255, 255;
+  --tab-selected: #b8541a; --accent-ink: #b8541a;
+  --go: #2e8a52; --hold: #c8372f; --tbd: #7d766c;
+}
+@media (prefers-color-scheme: dark) { :root, :root.ios, :root.md {
+  --page: #1a1917; --page-rgb: 26, 25, 23; --surface: #262421;
+  --text: #f2eee8; --text-rgb: 242, 238, 232; --muted: #a8a196; --hairline: rgba(242, 238, 232, 0.09);
+  --primary: #ff8f45; --primary-rgb: 255, 143, 69; --primary-contrast: #1a1917; --primary-contrast-rgb: 26, 25, 23;
+  --tab-selected: #ff8f45; --accent-ink: #ff8f45;
+  --go: #4cc27f; --hold: #ff5f57; --tbd: #9b958c;
+} }
+
+body { font-family: var(--ion-font-family); }
+
+/* Ionic's dark palette re-points --ion-background-color to grey inside modals; keep sheets on the page colour */
+:root.ios ion-modal, :root.md ion-modal { --background: var(--page); }
+
+.muted { color: var(--muted); }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* status: a dot + plain words, colour carries the state */
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.status.go { color: var(--go); }
+.status.hold { color: var(--hold); }
+.status.tbd, .status.tbc { color: var(--tbd); }
+
+/* the range clock: seven-segment digits over faint unlit "8"s; T−/T+ in SF Pro since DSEG has no T or minus.
+   tickClocks() in ui.js renders the .pfx / .digits spans. */
+.clock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-clock);
+  font-stretch: var(--clock-stretch);
+  font-weight: var(--clock-weight);
+  line-height: 1;
+  color: var(--accent);
+}
+.clock .pfx { font-family: var(--font-body); font-size: 0.62em; font-weight: 800; }
+.clock .digits { position: relative; }
+.clock .digits::before { content: attr(data-ghost); position: absolute; inset: 0; color: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+.clock-card {
+  margin: 8px 16px 20px;
+  padding: 18px 18px 16px;
+  border-radius: 20px;
+  background: var(--backdrop);
+  color: var(--backdrop-text);
+  display: block;
+  text-decoration: none;
+}
+.clock-card .clock { font-size: var(--clock-size); }
+.clock-card h2 { margin: 16px 0 2px; font-size: 20px; font-weight: 700; line-height: 1.2; }
+.clock-card p { margin: 0; color: var(--backdrop-muted); font-size: 14px; }
+.clock-card .card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--backdrop-text) 12%, transparent); font-size: 13px; color: var(--backdrop-muted); }
+.clock-card .status.go { color: var(--go-bright); }
+.clock-card .status.tbd, .clock-card .status.tbc { color: var(--tbd-bright); }
+.clock-card .status.hold { color: var(--hold-bright); }
+
+/* provider mark: initials in a rounded square, stands in for the LL2 logo */
+.mark {
+  width: 40px; height: 40px; border-radius: 10px; flex: none;
+  display: grid; place-items: center;
+  font-family: var(--font-display); font-size: 13px; font-weight: 800; font-stretch: var(--display-stretch);
+  color: var(--backdrop-text); background: var(--backdrop-raised);
+}
+
+.section-title { margin: 28px 20px 8px; font-size: 20px; font-weight: 700; }
+.day-label { margin: 22px 20px 6px; font-size: 15px; font-weight: 700; color: var(--muted); }
+
+ion-list.inset { margin: 0 16px; border-radius: 14px; }
+ion-item { --padding-start: 14px; --inner-padding-end: 14px; }
+ion-item h3 { font-size: 16px; font-weight: 600; margin: 0 0 2px; }
+ion-item p { font-size: 13px; }
+
+.prose { margin: 0 20px; font-size: 16px; line-height: 1.5; max-width: 62ch; }
+
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 0 16px; border-radius: 14px; overflow: hidden; background: var(--hairline); }
+.facts div { background: var(--ion-item-background); padding: 12px 14px; }
+.facts dt { font-size: 12px; color: var(--muted); }
+.facts dd { margin: 2px 0 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* image stand-ins (article photos, astronaut portraits): tinted by --tone so they vary within the palette */
+.thumb { width: 72px; height: 72px; border-radius: 10px; flex: none; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) var(--tone, 20%), var(--backdrop-raised)), var(--backdrop)); }
+.avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; flex: none; color: var(--backdrop-text); background: color-mix(in srgb, var(--accent) var(--tone, 20%), var(--backdrop-raised)); }
+
+.mock-note { margin: 24px 20px 40px; font-size: 12px; color: var(--muted); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

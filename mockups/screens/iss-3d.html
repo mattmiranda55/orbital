@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Station in 3D</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/css/ionic.bundle.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/css/palettes/dark.system.css">
+  <link rel="stylesheet" href="../shared/theme.css">
+  <script>window.Ionic = { config: { mode: "ios" } };</script>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@ionic/core@9.0.7/dist/ionic/ionic.esm.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    /* the 3D view is always on the dark backdrop, whatever the system theme */
+    ion-header ion-toolbar { --background: color-mix(in srgb, var(--backdrop) 90%, transparent); --color: var(--backdrop-text); }
+    ion-header ion-button { --color: var(--accent); }
+    ion-content { --background: var(--backdrop); }
+    #stage { position: absolute; inset: 0; touch-action: none; }
+    #stage canvas { display: block; }
+    .hint { position: absolute; left: 50%; top: calc(var(--offset-top, 56px) + 12px); transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: color-mix(in srgb, var(--backdrop-raised) 90%, transparent); color: var(--backdrop-muted); font-size: 13px; white-space: nowrap; pointer-events: none; transition: opacity 0.4s; }
+    .telemetry { position: absolute; left: 12px; right: 12px; top: calc(var(--offset-top, 56px) + 8px); padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--backdrop-raised) 94%, transparent); color: var(--backdrop-text); display: none; }
+    .telemetry.open { display: block; }
+    .telemetry .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+    .telemetry dt { font-size: 12px; color: var(--backdrop-muted); }
+    .telemetry dd { margin: 1px 0 0; font-family: var(--font-display); font-size: 20px; font-stretch: var(--display-stretch); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .telemetry .live { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 13px; color: var(--backdrop-muted); }
+    .telemetry .live b { color: var(--accent); font-weight: 600; }
+    .telemetry .live b::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px; vertical-align: 1px; animation: blink 1.6s infinite; }
+    @keyframes blink { 50% { opacity: 0.25; } }
+    .sheet { padding: 6px 20px 24px; }
+    .sheet h2 { margin: 10px 0 2px; font-size: 24px; font-weight: 800; }
+    .sheet .meta { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+    .sheet p.blurb { margin: 0; font-size: 16px; line-height: 1.5; max-width: 60ch; }
+    .sheet h3.sub { margin: 18px 0 6px; font-size: 15px; font-weight: 700; color: var(--muted); }
+    .sheet ion-list { margin: 0 -4px; border-radius: 12px; }
+  </style>
+</head>
+<body>
+<ion-app>
+  <div class="ion-page">
+    <ion-header>
+      <ion-toolbar>
+        <ion-buttons slot="start">
+          <ion-button href="iss.html"><ion-icon slot="start" name="chevron-back"></ion-icon>ISS</ion-button>
+        </ion-buttons>
+        <ion-title>Station</ion-title>
+        <ion-buttons slot="end">
+          <ion-button id="tele-btn" aria-pressed="false">Telemetry</ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content scroll-y="false">
+      <div id="stage" slot="fixed"></div>
+      <div class="hint" id="hint" slot="fixed">Tap a module or a docked vehicle</div>
+      <div class="telemetry" id="telemetry" slot="fixed" aria-live="off">
+        <div class="live"><span>Live from the station</span><b>Live</b></div>
+        <dl class="grid" id="tele"></dl>
+      </div>
+    </ion-content>
+    <ion-modal id="sheet" handle="true">
+      <div class="sheet" id="sheet-body"></div>
+    </ion-modal>
+  </div>
+</ion-app>
+
+<script type="module">
+  import * as THREE from "three";
+  import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+  import { iss, modules, vehicleFamilies } from "../shared/fake-data.js";
+  import { esc, initials, cssVar } from "../shared/ui.js";
+
+  // ---------- scene ----------
+  const stage = document.getElementById("stage");
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  stage.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(cssVar("--backdrop"));
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 1000);
+  camera.position.set(62, 38, 74);
+
+  scene.add(new THREE.HemisphereLight(0xeeeeee, new THREE.Color(cssVar("--backdrop-raised")), 1.4));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  sun.position.set(40, 60, 30);
+  scene.add(sun);
+
+  // a few stars
+  const starPos = new Float32Array(1200 * 3).map(() => (Math.random() - 0.5) * 800);
+  const stars = new THREE.BufferGeometry();
+  stars.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+  scene.add(new THREE.Points(stars, new THREE.PointsMaterial({ color: new THREE.Color(cssVar("--backdrop-muted")), size: 0.8, sizeAttenuation: false })));
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(-6, -2, -2);
+  controls.enableDamping = true;
+  controls.minDistance = 25;
+  controls.maxDistance = 320;
+
+  // ---------- placeholder station (the app swaps in the NASA IGOAL glTF, same node names) ----------
+  const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.15, ...extra });
+  const Y = new THREE.Vector3(0, 1, 0);
+  const AX = { x: new THREE.Vector3(1, 0, 0), y: Y, z: new THREE.Vector3(0, 0, 1) };
+
+  function cyl(len, r, axis, color, rTop = r) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, r, len, 28), mat(color));
+    m.quaternion.setFromUnitVectors(Y, AX[axis]);
+    return m;
+  }
+  function part(key, kind, ...meshes) {
+    const g = new THREE.Group();
+    g.userData = { kind, key };
+    meshes.forEach((m) => g.add(m));
+    scene.add(g);
+    return g;
+  }
+  const at = (m, x, y, z) => (m.position.set(x, y, z), m);
+
+  const US = 0xdfe3e8, RU = 0xcfd3c4, JP = 0xe6e2d8, EU = 0xe1e4ea;
+  part("Node2", "module", at(cyl(7, 2.2, "x", US), 10, 0, 0));
+  part("USLab", "module", at(cyl(8.5, 2.2, "x", US), 2.5, 0, 0));
+  part("Node1", "module", at(cyl(5, 2.3, "x", US), -4, 0, 0));
+  part("Zarya_FGB", "module", at(cyl(12, 2.0, "x", RU), -12.5, 0, 0));
+  part("Zvezda_SM", "module", at(cyl(9, 2.1, "x", RU), -27, 0, 0), at(cyl(4, 1.4, "x", RU, 2.1), -20.5, 0, 0));
+  part("Columbus", "module", at(cyl(7, 2.2, "z", EU), 10, 0, 5.8));
+  part("JEM_PM", "module", at(cyl(11, 2.2, "z", JP), 10, 0, -8.7));
+  part("JEM_PS", "module", at(cyl(4, 2.0, "y", JP), 10, 4.2, -8.2));
+  part("JEM_EF", "module", at(new THREE.Mesh(new THREE.BoxGeometry(5, 1.2, 5.5), mat(0xb9bdc4)), 10, 0, -17));
+  part("Node3", "module", at(cyl(7, 2.2, "z", US), -4, 0, -6.2));
+  const cupola = new THREE.Mesh(new THREE.SphereGeometry(1.5, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat(0xc8ccd2));
+  part("Cupola", "module", at(cupola, -4, -2.1, -6.6));
+  part("PMM", "module", at(cyl(6.5, 2.2, "x", EU), 1.5, 0, -6.6));
+  part("BEAM", "module", at(new THREE.Mesh(new THREE.CapsuleGeometry(1.5, 1.6, 8, 20).rotateZ(Math.PI / 2), mat(0xf0ece2)), -8.6, 0, -6.6));
+  part("Bishop_Airlock", "module", at(cyl(2.2, 1.2, "z", US, 0.9), -4, 0, -10.8));
+  part("Airlock", "module", at(cyl(4.5, 1.9, "z", US), -4, 0, 4.6));
+  part("MRM2", "module", at(cyl(4, 1.3, "y", RU), -20.5, 3.9, 0));
+  part("MRM1", "module", at(cyl(6, 1.2, "y", RU), -12, -4.6, 0));
+  part("MLM", "module", at(cyl(13, 2.1, "y", RU), -20.5, -8.4, 0));
+  part("Prichal", "module", at(new THREE.Mesh(new THREE.SphereGeometry(1.7, 24, 16), mat(RU)), -20.5, -16.6, 0));
+
+  // truss + radiators as one tap target, arrays as another
+  const truss = at(new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 100), mat(0x9aa3ad, { roughness: 0.8 })), 2.5, 4.4, 0);
+  const radiators = [-15, 15].map((z) => at(new THREE.Mesh(new THREE.BoxGeometry(5, 0.15, 12), mat(0xf4f4f2)), 2.5, 7, z));
+  part("Truss", "module", truss, ...radiators);
+  const arrayMat = { color: 0x7a5230, roughness: 0.45, metalness: 0.4 }; // the real arrays read copper-brown
+  const wings = [];
+  for (const z of [-46, -36, 36, 46]) for (const s of [1, -1]) {
+    wings.push(at(new THREE.Mesh(new THREE.BoxGeometry(10, 32, 0.2), new THREE.MeshStandardMaterial(arrayMat)), 2.5, 4.4 + s * 17.5, z));
+  }
+  part("Arrays", "module", ...wings);
+
+  // ---------- docked vehicles, built along +Y then pointed out of their port ----------
+  function vehicle(family) {
+    const g = new THREE.Group();
+    if (family === "dragon") {
+      g.add(at(cyl(3.2, 2.0, "y", 0xf2f2f2, 1.0), 0, 1.6, 0));
+      g.add(at(cyl(2.8, 2.0, "y", 0x2a2f36), 0, 4.6, 0));
+    } else if (family === "cygnus") {
+      g.add(at(cyl(6, 1.5, "y", 0xc9a96a), 0, 3, 0));
+      for (const s of [1, -1]) g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.15, 24).rotateX(Math.PI / 2), mat(0x2c2b30)), s * 4.6, 5, 0));
+    } else { // soyuz / progress share a shape
+      const shell = family === "soyuz" ? 0x8c9a72 : 0x9aa184;
+      g.add(at(new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 14), mat(shell)), 0, 1.1, 0));
+      g.add(at(cyl(1.8, 1.2, "y", shell, 0.9), 0, 3.0, 0));
+      g.add(at(cyl(2.6, 1.4, "y", 0xd9d9d0), 0, 5.2, 0));
+      for (const s of [1, -1]) g.add(at(new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 0.1), mat(0x2c2b30)), s * 3.4, 5.2, 0));
+    }
+    return g;
+  }
+  const ports = {
+    IDA2: { pos: [13.6, 0, 0], dir: "x" },
+    IDA3: { pos: [10, 2.2, 0], dir: "y" },
+    Prichal: { pos: [-20.5, -18.3, 0], dir: "-y" },
+    Zvezda_SM: { pos: [-31.5, 0, 0], dir: "-x" },
+    MRM2: { pos: [-20.5, 5.9, 0], dir: "y" },
+    Node1: { pos: [-4, -2.3, 0], dir: "-y" },
+  };
+  iss.docked.forEach((d, i) => {
+    const p = ports[d.node];
+    const v = vehicle(d.family);
+    const sign = p.dir.startsWith("-") ? -1 : 1;
+    v.quaternion.setFromUnitVectors(Y, AX[p.dir.at(-1)].clone().multiplyScalar(sign));
+    v.position.set(...p.pos);
+    v.userData = { kind: "vehicle", key: i };
+    scene.add(v);
+  });
+
+  // ---------- tap to select (a short press, so orbiting never selects) ----------
+  const pickables = scene.children.filter((o) => o.userData.kind);
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let down = null, selected = null;
+
+  renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 350) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObjects(pickables, true)[0];
+    let o = hit?.object;
+    while (o && !o.userData.kind) o = o.parent; // walk up to the module / vehicle group
+    select(o ?? null);
+  });
+
+  const glow = new THREE.Color(cssVar("--accent")).multiplyScalar(0.4);
+  function highlight(group, on) {
+    group?.traverse((m) => m.material?.emissive?.set(on ? glow : 0x000000));
+  }
+
+  function select(group) {
+    highlight(selected, false);
+    selected = group;
+    highlight(selected, true);
+    document.getElementById("hint").style.opacity = "0";
+    if (!group) { sheet.dismiss(); return; }
+    body.innerHTML = group.userData.kind === "vehicle" ? vehicleCard(iss.docked[group.userData.key]) : moduleCard(group.userData.key);
+    if (!sheet.isOpen) sheet.present(); else sheet.setCurrentBreakpoint(0.38);
+  }
+
+  // ---------- info sheet ----------
+  const sheet = document.getElementById("sheet");
+  const body = document.getElementById("sheet-body");
+  sheet.breakpoints = [0, 0.38, 0.7];
+  sheet.initialBreakpoint = 0.38;
+  sheet.backdropBreakpoint = 0.7; // station stays tappable while the sheet is low
+  sheet.addEventListener("didDismiss", () => { highlight(selected, false); selected = null; });
+
+  const moduleNodeOf = { IDA2: "Node2", IDA3: "Node2", Prichal: "Prichal", Zvezda_SM: "Zvezda_SM", MRM2: "MRM2", Node1: "Node1" };
+  function moduleCard(key) {
+    const m = modules[key];
+    const here = iss.docked.map((d, i) => ({ ...d, i })).filter((d) => moduleNodeOf[d.node] === key);
+    return `
+      <h2>${esc(m.name)}</h2>
+      <p class="meta">${esc(m.agency)}, since ${m.year}</p>
+      <p class="blurb">${esc(m.blurb)}</p>
+      ${here.length ? `<h3 class="sub">Docked here</h3><ion-list class="inset">${here.map((d) => `
+        <ion-item button detail="true" data-vehicle="${d.i}"><ion-label><h3>${esc(d.vehicle)}</h3><p>${esc(d.port)}</p></ion-label></ion-item>`).join("")}</ion-list>` : ""}
+      <ion-list class="inset" style="margin-top:14px"><ion-item button detail="false"><ion-icon slot="start" name="book-outline"></ion-icon><ion-label>Read more on Wikipedia</ion-label><ion-icon slot="end" name="open-outline"></ion-icon></ion-item></ion-list>`;
+  }
+  function vehicleCard(d) {
+    const days = Math.round((Date.now() - new Date(d.docked).getTime()) / 86400e3);
+    return `
+      <h2>${esc(d.vehicle)}</h2>
+      <p class="meta">${esc(d.port)}, docked ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`}</p>
+      <p class="blurb">${esc(vehicleFamilies[d.family])}</p>
+      ${d.crew.length ? `<h3 class="sub">Crew who arrived on it</h3><ion-list class="inset">${d.crew.map((c) => `
+        <ion-item><div class="avatar" slot="start" style="--tone:${c.tone}" aria-hidden="true">${initials(c.name)}</div>
+        <ion-label><h3>${esc(c.name)}</h3><p>${esc(c.role)}, ${esc(c.agency)}</p></ion-label></ion-item>`).join("")}</ion-list>`
+      : `<p class="meta" style="margin-top:14px">Uncrewed cargo flight.</p>`}`;
+  }
+  body.addEventListener("click", (e) => {
+    const row = e.target.closest("[data-vehicle]");
+    if (!row) return;
+    const g = scene.children.find((o) => o.userData.kind === "vehicle" && o.userData.key === +row.dataset.vehicle);
+    select(g);
+  });
+
+  // ---------- fake telemetry (Lightstreamer ISSLIVE in the app; only connected while open) ----------
+  const tele = document.getElementById("telemetry");
+  const teleBtn = document.getElementById("tele-btn");
+  let teleTimer = null;
+  const jitter = (base, amp, dp) => (base + (Math.random() - 0.5) * amp).toFixed(dp);
+  function renderTele() {
+    document.getElementById("tele").innerHTML = `
+      <div><dt>Attitude roll / pitch / yaw</dt><dd>${jitter(0.4, 0.2, 1)}° / ${jitter(-2.1, 0.2, 1)}° / ${jitter(-0.8, 0.2, 1)}°</dd></div>
+      <div><dt>Urine tank</dt><dd>${jitter(41, 0.4, 0)}%</dd></div>
+      <div><dt>Port array angle</dt><dd>${jitter(212, 2, 0)}°</dd></div>
+      <div><dt>Starboard array angle</dt><dd>${jitter(148, 2, 0)}°</dd></div>
+      <div><dt>Gyroscope momentum</dt><dd>${jitter(23, 1, 0)}%</dd></div>
+      <div><dt>Crew water tank</dt><dd>${jitter(64, 0.2, 0)}%</dd></div>`;
+  }
+  teleBtn.addEventListener("click", () => {
+    const open = tele.classList.toggle("open");
+    teleBtn.setAttribute("aria-pressed", String(open));
+    document.getElementById("hint").style.opacity = open ? "0" : document.getElementById("hint").style.opacity;
+    clearInterval(teleTimer);
+    if (open) { renderTele(); teleTimer = setInterval(renderTele, 1000); }
+  });
+
+  // ---------- loop ----------
+  let framed = false;
+  function resize() {
+    const { clientWidth: w, clientHeight: h } = stage;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    if (!framed && w) {
+      // fit the pressurised modules (~50 units across) to the width, so a portrait phone starts zoomed out
+      const halfH = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+      const dist = Math.max(80, 30 / Math.tan(halfH));
+      camera.position.sub(controls.target).setLength(dist).add(controls.target);
+      framed = true;
+    }
+  }
+  new ResizeObserver(resize).observe(stage);
+  const timer = new THREE.Timer();
+  timer.connect(document);
+  renderer.setAnimationLoop(() => {
+    timer.update();
+    controls.update(timer.getDelta());
+    renderer.render(scene, camera);
+  });
+</script>
+</body>
+</html>

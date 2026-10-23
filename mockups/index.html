@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Launch tracker mockups</title>
+  <link rel="stylesheet" href="shared/theme.css">
+  <style>
+    body { margin: 0; background: var(--page); color: var(--text); font-family: var(--font-body); }
+    header { max-width: 1400px; margin: 0 auto; padding: 32px 24px 8px; }
+    h1 { margin: 0; font-size: 34px; font-weight: 800; font-family: var(--font-display); font-stretch: var(--display-stretch); letter-spacing: -0.01em; }
+    header p { margin: 6px 0 0; color: var(--muted); max-width: 70ch; line-height: 1.5; }
+    .phones { max-width: 1400px; margin: 0 auto; padding: 24px; display: flex; flex-wrap: wrap; gap: 36px 28px; }
+    figure { margin: 0; }
+    .phone { width: 312px; height: 675px; border-radius: 44px; padding: 10px; background: var(--backdrop-raised); box-sizing: content-box; }
+    .phone iframe { width: 390px; height: 844px; border: 0; border-radius: 36px; transform: scale(0.8); transform-origin: 0 0; background: var(--page); }
+    figcaption { margin-top: 12px; font-size: 15px; font-weight: 650; }
+    figcaption span { display: block; font-weight: 400; font-size: 14px; color: var(--muted); margin-top: 2px; max-width: 312px; line-height: 1.4; }
+    figcaption a { color: inherit; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Launch tracker mockups</h1>
+    <p>Static Ionic screens with fake data, iOS mode. Each phone is live: scroll, tap launches, drag and tap the station. They follow your system light/dark setting.</p>
+  </header>
+  <main class="phones">
+    <figure><div class="phone"><iframe src="screens/launches.html" title="Launches screen"></iframe></div>
+      <figcaption><a href="screens/launches.html">Launches</a><span>Countdown to the next launch, then upcoming US launches by day, filterable by provider.</span></figcaption></figure>
+    <figure><div class="phone"><iframe src="screens/launch.html?id=e2886a96" title="Launch detail screen"></iframe></div>
+      <figcaption><a href="screens/launch.html?id=e2886a96">Launch detail</a><span>Next Spaceflight style: webcast, mission, weather, rocket, booster and landing, pad map, timeline, related news.</span></figcaption></figure>
+    <figure><div class="phone"><iframe src="screens/launch.html?id=e2886a96&live" title="Launch detail during a launch"></iframe></div>
+      <figcaption><a href="screens/launch.html?id=e2886a96&live">Launch in progress</a><span>Same page during flight: the clock counts up and the timeline keeps the current step centred.</span></figcaption></figure>
+    <figure><div class="phone"><iframe src="screens/news.html" title="News screen"></iframe></div>
+      <figcaption><a href="screens/news.html">News</a><span>General feed. Articles tagged with a tracked launch link to its detail page.</span></figcaption></figure>
+    <figure><div class="phone"><iframe src="screens/iss.html" title="ISS screen"></iframe></div>
+      <figcaption><a href="screens/iss.html">ISS</a><span>Live position and ground track on a globe, crew grouped by the vehicle they arrived on.</span></figcaption></figure>
+    <figure><div class="phone"><iframe src="screens/iss-3d.html" title="Station in 3D screen"></iframe></div>
+      <figcaption><a href="screens/iss-3d.html">Station in 3D</a><span>Placeholder model. Tap a module or vehicle for its card; Telemetry shows the live panel.</span></figcaption></figure>
+  </main>
+</body>
+</html>
