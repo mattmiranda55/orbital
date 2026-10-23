@@ -16,7 +16,7 @@
       </ion-header>
 
       <a v-if="lead" class="lead" :href="lead.url" target="_blank" rel="noopener">
-        <div class="art" :style="{ '--tone': toneFor(lead.id) }" aria-hidden="true"></div>
+        <img class="art" :src="lead.image" alt="" :style="{ '--tone': toneFor(lead.id) }">
         <div class="body">
           <h2>{{ lead.title }}</h2>
           <p>{{ lead.summary }}</p>
@@ -32,7 +32,7 @@
             <p class="src"><b>{{ a.news_site }}</b>, {{ timeAgo(a.published_at) }}</p>
             <router-link v-for="l in launchesFor(a.launches)" :key="l.id" class="tag" :to="`/launch/${l.id}`" @click.stop>{{ l.name }}</router-link>
           </ion-label>
-          <div class="thumb" slot="end" :style="{ '--tone': toneFor(a.id) }" aria-hidden="true"></div>
+          <img class="thumb" slot="end" :src="a.thumb" alt="" loading="lazy" :style="{ '--tone': toneFor(a.id) }">
         </ion-item>
       </ion-list>
     </ion-content>
@@ -65,7 +65,7 @@ async function refresh(e: RefresherCustomEvent) {
 
 <style scoped>
 .lead { display: block; margin: 8px 16px 8px; border-radius: 18px; overflow: hidden; background: var(--ion-item-background); color: inherit; text-decoration: none; }
-.art { height: 190px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) var(--tone), var(--backdrop-raised)), var(--backdrop)); }
+.art { display: block; width: 100%; height: 190px; object-fit: cover; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) var(--tone), var(--backdrop-raised)), var(--backdrop)); }
 .body { padding: 14px 16px 16px; }
 .lead h2 { margin: 0 0 6px; font-size: 22px; font-weight: 750; line-height: 1.2; }
 .lead p { margin: 0 0 8px; font-size: 15px; line-height: 1.45; color: var(--muted); }

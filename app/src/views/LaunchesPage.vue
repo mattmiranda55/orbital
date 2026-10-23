@@ -1,14 +1,25 @@
 <template>
   <ion-page>
+    <!-- the bell sits in both toolbars: iOS shows the condensed copy beside the large title, the main one once scrolled -->
     <ion-header :translucent="true">
       <ion-toolbar>
         <ion-title>Launches</ion-title>
+        <ion-buttons slot="end" :collapse="true">
+          <ion-button aria-label="Notifications for all launches" :aria-pressed="String(pushEnabled)" @click="toggleNotifications">
+            <ion-icon slot="icon-only" :icon="pushEnabled ? notifications : notificationsOutline" />
+          </ion-button>
+        </ion-buttons>
       </ion-toolbar>
     </ion-header>
     <ion-content :fullscreen="true">
       <ion-header collapse="condense">
         <ion-toolbar>
           <ion-title size="large">Launches</ion-title>
+          <ion-buttons slot="end">
+            <ion-button aria-label="Notifications for all launches" :aria-pressed="String(pushEnabled)" @click="toggleNotifications">
+              <ion-icon slot="icon-only" :icon="pushEnabled ? notifications : notificationsOutline" />
+            </ion-button>
+          </ion-buttons>
         </ion-toolbar>
       </ion-header>
 
@@ -31,7 +42,7 @@
         <h3 class="day-label">{{ g.day }}</h3>
         <ion-list class="inset" lines="inset">
           <ion-item v-for="l in g.items" :key="l.id" :router-link="`/launch/${l.id}`" :detail="false">
-            <div class="mark" slot="start" aria-hidden="true">{{ l.provider.abbrev }}</div>
+            <ProviderMark slot="start" :abbrev="l.provider.abbrev" :logo="l.provider.logo" />
             <ion-label>
               <h3>{{ l.name }}</h3>
               <p>{{ l.rocket }}</p>
@@ -50,9 +61,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { IonChip, IonContent, IonHeader, IonItem, IonLabel, IonList, IonPage, IonTitle, IonToolbar } from '@ionic/vue';
+import { computed, onMounted, ref } from 'vue';
+import { IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonPage, IonTitle, IonToolbar, toastController } from '@ionic/vue';
+import { notifications, notificationsOutline } from 'ionicons/icons';
+import { disablePush, enablePush, pushBlocker, pushEnabled, refreshPushState } from '@/composables/usePush';
 import CountdownClock from '@/components/CountdownClock.vue';
+import ProviderMark from '@/components/ProviderMark.vue';
 import { launches, launchesLoaded } from '@/data';
 import { clockTime, dayGroup, netLabel, precisionLevel, userTz } from '@/utils/format';
 
@@ -68,6 +82,32 @@ const groups = computed(() => {
   const days = [...new Set(rows.map((l) => dayOf(l.net, l.net_precision)))];
   return days.map((day) => ({ day, items: rows.filter((l) => dayOf(l.net, l.net_precision) === day) }));
 });
+
+async function say(message: string) {
+  const toast = await toastController.create({ message, duration: 3500, position: 'top' });
+  await toast.present();
+}
+
+onMounted(refreshPushState);
+
+async function toggleNotifications() {
+  const blocker = pushBlocker();
+  if (blocker) return say(blocker);
+
+  try {
+    if (pushEnabled.value) {
+      await disablePush();
+      return say('Launch notifications are off.');
+    }
+    const granted = await enablePush();
+    say(granted
+      ? "You'll get a notification when any launch changes status or timing, or a vehicle docks."
+      : 'Notifications are blocked for Orbital. Allow them in Settings, then tap the bell again.');
+  } catch (e) {
+    say("Couldn't change notifications. Try again in a moment.");
+    throw e;
+  }
+}
 
 function listTime(net: string, precision: string) {
   const level = precisionLevel(precision);

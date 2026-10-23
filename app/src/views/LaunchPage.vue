@@ -5,18 +5,13 @@
         <ion-buttons slot="start">
           <ion-back-button default-href="/tabs/launches" text="Launches" />
         </ion-buttons>
-        <ion-buttons slot="end">
-          <ion-button aria-label="Notify me about this launch">
-            <ion-icon slot="icon-only" :icon="notificationsOutline" />
-          </ion-button>
-        </ion-buttons>
       </ion-toolbar>
     </ion-header>
     <ion-content :fullscreen="true">
       <p v-if="launchesLoaded && !L" class="prose muted missing">This launch is no longer on the schedule.</p>
       <template v-else-if="L">
         <div class="head">
-          <div class="mark" aria-hidden="true">{{ L.provider.abbrev }}</div>
+          <ProviderMark :abbrev="L.provider.abbrev" :logo="L.provider.logo" />
           <p>{{ L.provider.name }}<br>{{ L.rocket }}</p>
         </div>
         <h1 class="title">{{ L.name }}</h1>
@@ -116,7 +111,7 @@
           <h2 class="section-title">Related news</h2>
           <ion-list class="inset">
             <ion-item v-for="a in related" :key="a.id" :href="a.url" target="_blank" :detail="false">
-              <div class="thumb small" slot="start" :style="{ '--tone': toneFor(a.id) }" aria-hidden="true"></div>
+              <img class="thumb small" slot="start" :src="a.thumb" alt="" loading="lazy" :style="{ '--tone': toneFor(a.id) }">
               <ion-label class="ion-text-wrap">
                 <h3>{{ a.title }}</h3>
                 <p>{{ a.news_site }}, {{ timeAgo(a.published_at) }}</p>
@@ -161,11 +156,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonPage, IonToolbar } from '@ionic/vue';
-import { analyticsOutline, globeOutline, notificationsOutline, openOutline, playCircle } from 'ionicons/icons';
+import { IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonPage, IonToolbar } from '@ionic/vue';
+import { analyticsOutline, globeOutline, openOutline, playCircle } from 'ionicons/icons';
 import CountdownClock from '@/components/CountdownClock.vue';
 import LaunchTimeline from '@/components/LaunchTimeline.vue';
 import PadMap from '@/components/PadMap.vue';
+import ProviderMark from '@/components/ProviderMark.vue';
 import { launches, launchesLoaded, news } from '@/data';
 import { clockTime, netLabel, ordinal, thousands, timeAgo, toneFor, userTz } from '@/utils/format';
 

@@ -2,6 +2,7 @@
 
 namespace App\Services\Ll2;
 
+use App\Services\Thumbnail;
 use Carbon\CarbonInterval;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -17,7 +18,11 @@ class TrimLaunch
         return [
             'id' => $launch['id'],
             'name' => $this->withoutRocket($launch['name']),
-            'provider' => Arr::only($launch['launch_service_provider'], ['id', 'name', 'abbrev']),
+            'provider' => [
+                ...Arr::only($launch['launch_service_provider'], ['id', 'name', 'abbrev']),
+                // social_logo is the square avatar mark (SpaceX X, Blue Origin feather); the wide wordmark logo is unreadable at tile size
+                'logo' => Thumbnail::url(data_get($launch, 'launch_service_provider.social_logo.image_url'), 96),
+            ],
             'rocket' => $configuration['full_name'],
             'status' => $this->status($launch['status']),
             'net' => $launch['net'],

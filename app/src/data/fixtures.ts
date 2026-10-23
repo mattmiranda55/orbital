@@ -3,13 +3,14 @@
 const now = Date.now();
 const h = (hours: number) => new Date(now + hours * 3600e3).toISOString();
 
+// logo / image / thumb fields are signed /api/thumb URLs from the backend's image proxy
 export const providers = {
-  spacex: { id: 121, name: "SpaceX", abbrev: "SpX" },
-  blueOrigin: { id: 141, name: "Blue Origin", abbrev: "BO" },
-  rocketLab: { id: 147, name: "Rocket Lab", abbrev: "RL" },
-  ula: { id: 124, name: "United Launch Alliance", abbrev: "ULA" },
-  northrop: { id: 257, name: "Northrop Grumman", abbrev: "NG" },
-  firefly: { id: 265, name: "Firefly Aerospace", abbrev: "FF" },
+  spacex: { id: 121, name: "SpaceX", abbrev: "SpX", logo: "/api/thumb?u=spacex&w=96" },
+  blueOrigin: { id: 141, name: "Blue Origin", abbrev: "BO", logo: "/api/thumb?u=blue-origin&w=96" },
+  rocketLab: { id: 147, name: "Rocket Lab", abbrev: "RL", logo: "/api/thumb?u=rocket-lab&w=96" },
+  ula: { id: 124, name: "United Launch Alliance", abbrev: "ULA", logo: "/api/thumb?u=ula&w=96" },
+  northrop: { id: 257, name: "Northrop Grumman", abbrev: "NG", logo: "/api/thumb?u=northrop&w=96" },
+  firefly: { id: 265, name: "Firefly Aerospace", abbrev: "FF", logo: "/api/thumb?u=firefly&w=96" },
 };
 
 const status = {
@@ -116,9 +117,9 @@ export const launches = [
 
 // launches: LL2 launch ids the article is tagged with
 export const news = [
-  { id: 40535, title: "Crew-12 hands the station over to Crew-13 as cargo Dragon arrives", url: "https://example.com/40535", image_url: "https://example.com/40535.jpg", news_site: "NASASpaceflight", summary: "Four new crew members settled in aboard the station this week while a cargo Dragon brought fresh science.", published_at: h(-1.2), featured: true, launches: [] },
-  { id: 40531, title: "Falcon 9 set for Vandenberg Starlink launch overnight", url: "https://example.com/40531", image_url: "https://example.com/40531.jpg", news_site: "Spaceflight Now", summary: "Booster B1082 is set to fly for the 26th time and land on the droneship in the Pacific.", published_at: h(-3.5), featured: false, launches: ["e2886a96"] },
-  { id: 40528, title: "New Glenn lander mission on hold after rehearsal issue", url: "https://example.com/40528", image_url: "https://example.com/40528.jpg", news_site: "SpaceNews", summary: "Blue Origin says a ground-system fault during fueling needs to be fixed before a new date is set.", published_at: h(-6), featured: false, launches: ["9d2f61aa"] },
+  { id: 40535, title: "Crew-12 hands the station over to Crew-13 as cargo Dragon arrives", url: "https://example.com/40535", image: "/api/thumb?u=40535&w=800", thumb: "/api/thumb?u=40535&w=160", news_site: "NASASpaceflight", summary: "Four new crew members settled in aboard the station this week while a cargo Dragon brought fresh science.", published_at: h(-1.2), featured: true, launches: [] },
+  { id: 40531, title: "Falcon 9 set for Vandenberg Starlink launch overnight", url: "https://example.com/40531", image: "/api/thumb?u=40531&w=800", thumb: "/api/thumb?u=40531&w=160", news_site: "Spaceflight Now", summary: "Booster B1082 is set to fly for the 26th time and land on the droneship in the Pacific.", published_at: h(-3.5), featured: false, launches: ["e2886a96"] },
+  { id: 40528, title: "New Glenn lander mission on hold after rehearsal issue", url: "https://example.com/40528", image: "/api/thumb?u=40528&w=800", thumb: "/api/thumb?u=40528&w=160", news_site: "SpaceNews", summary: "Blue Origin says a ground-system fault during fueling needs to be fixed before a new date is set.", published_at: h(-6), featured: false, launches: ["9d2f61aa"] },
 ];
 
 // CelesTrak OMM elements, trimmed to what satellite.js json2satrec reads
@@ -154,35 +155,3 @@ export const station = {
     { id: 9008, name: "Kenji Arai", role: "Flight Engineer", agency: "JAXA" },
   ],
 };
-
-// Prichal / Truss / Arrays are placeholder keys: the IGOAL model uses Russian_RSNode_DockingModule, Truss_*, IROSA_*
-export const modules = new Map(Object.entries({
-  Zarya_FGB: { name: "Zarya", agency: "Russia (built), US (funded)", year: 1998, blurb: "The first module launched. Today it's mostly storage and propellant tanks." },
-  Zvezda_SM: { name: "Zvezda", agency: "Roscosmos", year: 2000, blurb: "Core of the Russian segment: life support, crew quarters, and the aft port Progress ships use to reboost the station." },
-  Node1: { name: "Unity", agency: "NASA", year: 1998, blurb: "The first US node. It joins the US and Russian segments." },
-  USLab: { name: "Destiny", agency: "NASA", year: 2001, blurb: "The main US laboratory. Many of the station's science racks live here." },
-  Airlock: { name: "Quest", agency: "NASA", year: 2001, blurb: "The airlock for US spacewalks." },
-  Node2: { name: "Harmony", agency: "NASA", year: 2007, blurb: "A hub linking Destiny, Columbus and Kibo. Crew and cargo Dragons dock at its forward and zenith ports." },
-  Node3: { name: "Tranquility", agency: "NASA", year: 2010, blurb: "Life support, the toilet and exercise gear. The Cupola, BEAM and Leonardo attach here." },
-  Cupola: { name: "Cupola", agency: "ESA", year: 2010, blurb: "Seven-window observation dome, also used as a workstation for the robotic arm." },
-  Columbus: { name: "Columbus", agency: "ESA", year: 2008, blurb: "Europe's laboratory module." },
-  JEM_PM: { name: "Kibo", agency: "JAXA", year: 2008, blurb: "Japan's laboratory, the largest single module on the station." },
-  JEM_PS: { name: "Kibo logistics module", agency: "JAXA", year: 2008, blurb: "Storage section mounted on top of Kibo." },
-  JEM_EF: { name: "Kibo exposed facility", agency: "JAXA", year: 2009, blurb: "An outdoor porch for experiments that need direct exposure to space." },
-  PMM: { name: "Leonardo", agency: "ESA / ASI", year: 2011, blurb: "Permanent storage module." },
-  BEAM: { name: "BEAM", agency: "NASA / Bigelow", year: 2016, blurb: "An inflatable test module, now used for storage." },
-  Bishop_Airlock: { name: "Bishop", agency: "Commercial", year: 2020, blurb: "Commercial airlock used to release small satellites and throw out trash." },
-  MRM2: { name: "Poisk", agency: "Roscosmos", year: 2009, blurb: "Russian spacewalk airlock with a docking port on top." },
-  MRM1: { name: "Rassvet", agency: "Roscosmos", year: 2010, blurb: "Russian docking port and storage." },
-  MLM: { name: "Nauka", agency: "Roscosmos", year: 2021, blurb: "Russian multipurpose laboratory, home of the European Robotic Arm." },
-  Prichal: { name: "Prichal", agency: "Roscosmos", year: 2021, blurb: "A ball-shaped Russian node with five free docking ports." },
-  Truss: { name: "Integrated truss", agency: "NASA", year: 2000, blurb: "The 109 m backbone carrying solar arrays, radiators and the robotic arm's rail." },
-  Arrays: { name: "Solar arrays", agency: "NASA", year: 2000, blurb: "Eight original wings, now partly shaded by newer roll-out iROSA arrays." },
-}));
-
-export const vehicleFamilies = new Map(Object.entries({
-  dragon: "SpaceX capsule. Crew Dragon flies astronauts; Cargo Dragon brings supplies up and experiments back to Earth.",
-  soyuz: "Russian crew ferry; stays docked as the crew's lifeboat.",
-  progress: "Uncrewed Russian cargo ship; also reboosts the station.",
-  cygnus: "Uncrewed cargo ship, grappled by Canadarm2 and berthed.",
-}));

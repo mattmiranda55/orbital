@@ -1,0 +1,45 @@
+# podman-compose --env-file api/.env.production up -d --build   (--env-file fills ${DB_*}; the app containers read the same file via env_file)
+
+x-app: &app
+  build: .
+  image: localhost/orbital
+  env_file: api/.env.production
+  volumes:
+    - storage:/app/storage
+  depends_on:
+    - db
+    - redis
+  restart: unless-stopped
+
+services:
+  app:
+    <<: *app
+    # localhost only: plain http must not be reachable on the tailnet, only through `tailscale serve`
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:80"
+
+  scheduler:
+    <<: *app
+    command: php artisan schedule:work
+
+  queue:
+    <<: *app
+    command: php artisan queue:work
+
+  db:
+    image: docker.io/library/postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql
+    restart: unless-stopped
+
+  redis:
+    image: docker.io/library/redis:7-alpine
+    restart: unless-stopped
+
+volumes:
+  storage:
+  db:

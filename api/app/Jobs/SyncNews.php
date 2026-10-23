@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Snapshot;
+use App\Services\Thumbnail;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Arr;
@@ -24,8 +25,11 @@ class SyncNews implements ShouldQueue
             ->throw()
             ->json('results');
 
+        // image: lead card across the full width; thumb: 72 px list tile, both at 2x
         Snapshot::put('news', array_map(fn (array $article) => [
-            ...Arr::only($article, ['id', 'title', 'url', 'image_url', 'news_site', 'summary', 'published_at', 'featured']),
+            ...Arr::only($article, ['id', 'title', 'url', 'news_site', 'summary', 'published_at', 'featured']),
+            'image' => Thumbnail::url($article['image_url'], 800),
+            'thumb' => Thumbnail::url($article['image_url'], 160),
             'launches' => array_column($article['launches'], 'launch_id'),
         ], $articles));
     }

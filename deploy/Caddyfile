@@ -1,0 +1,25 @@
+{
+	frankenphp
+}
+
+{$SERVER_NAME::80} {
+	# big JSON and the glTF model compress well
+	encode zstd gzip
+
+	@laravel path /api/* /up
+	handle @laravel {
+		root * /app/public
+		php_server
+	}
+
+	# the PWA: hashed assets cache forever, the shell and service worker must revalidate so updates land
+	handle {
+		root * /srv/spa
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@shell path / /index.html /sw.js /manifest.webmanifest /registerSW.js
+		header @shell Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

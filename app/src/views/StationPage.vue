@@ -13,9 +13,9 @@
     </ion-header>
     <ion-content :scroll-y="false">
       <div ref="stage" slot="fixed" class="stage"></div>
-      <div slot="fixed" class="hint" :class="{ hidden: hintHidden || teleOpen }">Tap a module or a docked vehicle</div>
+      <div slot="fixed" class="hint" :class="{ hidden: (hintHidden || teleOpen) && !modelError }">{{ hint }}</div>
       <div v-if="teleOpen" slot="fixed" class="telemetry">
-        <div class="live"><span>Live from the station</span><b>Live</b></div>
+        <div class="live"><span>Live from the station</span><b :class="{ lost: teleStatus !== 'Live' }">{{ teleStatus }}</b></div>
         <dl class="grid">
           <div v-for="r in tele" :key="r.label"><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd></div>
         </dl>
@@ -68,7 +68,7 @@
               </ion-list>
             </template>
             <ion-list class="inset wiki">
-              <ion-item button :detail="false">
+              <ion-item :href="mod.wiki" target="_blank" :detail="false">
                 <ion-icon slot="start" :icon="bookOutline" />
                 <ion-label>Read more on Wikipedia</ion-label>
                 <ion-icon slot="end" :icon="openOutline" />
@@ -87,8 +87,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonModal, IonPage, IonTitle, IonToolbar } from '@ionic/vue';
 import { bookOutline, openOutline } from 'ionicons/icons';
-import { modules, station, stationLoaded, vehicleFamilies } from '@/data';
-import { buildStation, buildVehicles, portAnchor } from '@/station/placeholder';
+import { station, stationLoaded } from '@/data';
+import { loadStationModel, modules } from '@/station/model';
+import { buildVehicles, port, vehicleFamilies } from '@/station/vehicles';
+import { useTelemetry } from '@/composables/useTelemetry';
 import { cssVar, initials, toneFor } from '@/utils/format';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -96,7 +98,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(cssVar('--backdrop'));
-const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 1000);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 1500);
 camera.position.set(62, 38, 74);
 
 scene.add(new THREE.HemisphereLight(0xeeeeee, new THREE.Color(cssVar('--backdrop-raised')), 1.4));
@@ -104,41 +106,60 @@ const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.position.set(40, 60, 30);
 scene.add(sun);
 
-const starPos = new Float32Array(1200 * 3).map(() => (Math.random() - 0.5) * 800);
+const starPos = new Float32Array(1200 * 3).map(() => (Math.random() - 0.5) * 1200);
 const stars = new THREE.BufferGeometry();
 stars.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
 scene.add(new THREE.Points(stars, new THREE.PointsMaterial({ color: new THREE.Color(cssVar('--backdrop-muted')), size: 0.8, sizeAttenuation: false })));
 
-const model = buildStation();
-scene.add(model);
-let vehicles = new THREE.Group();
-scene.add(vehicles);
-const pickable = () => [...model.children, ...vehicles.children];
-
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(-6, -2, -2);
 controls.enableDamping = true;
-controls.minDistance = 25;
-controls.maxDistance = 320;
+controls.minDistance = 15;
+controls.maxDistance = 450;
+
+// both are swapped for real content once the model and the station feed arrive
+let model = new THREE.Group();
+let vehicles = new THREE.Group();
+scene.add(model, vehicles);
+const modelLoaded = ref(false);
+const modelError = ref('');
+let unmounted = false;
+
+loadStationModel()
+  .then((loaded) => {
+    if (unmounted) {
+      dispose(loaded);
+      return;
+    }
+    scene.remove(model);
+    model = loaded;
+    scene.add(model);
+    modelLoaded.value = true;
+  })
+  .catch((e) => {
+    modelError.value = "Couldn't load the station model";
+    throw e;
+  });
 
 const selModule = ref('');
 const selVehicle = ref(-1);
 const hintHidden = ref(false);
 const sheet = useTemplateRef('sheet');
+const hint = computed(() => modelError.value || (modelLoaded.value ? 'Tap a module or a docked vehicle' : 'Loading the station…'));
 
 const vehicle = computed(() => (selVehicle.value >= 0 ? station.value.docked[selVehicle.value] : undefined));
 const mod = computed(() => modules.get(selModule.value));
-const dockedHere = computed(() => station.value.docked.map((d, i) => ({ ...d, i })).filter((d) => portAnchor(d.port).module === selModule.value));
+const dockedHere = computed(() => station.value.docked.map((d, i) => ({ ...d, i })).filter((d) => port(d.port).module === selModule.value));
 const sheetOpen = computed(() => selModule.value !== '' || selVehicle.value >= 0);
 
 const glow = new THREE.Color(cssVar('--accent')).multiplyScalar(0.4);
 const black = new THREE.Color(0x000000);
 
+// meshes carry { kind, key } from loadStationModel / buildVehicles
 function highlight(on: boolean) {
-  const group = pickable().find((o) =>
-    (o.userData.kind === 'module' && o.userData.key === selModule.value) || (o.userData.kind === 'vehicle' && o.userData.key === selVehicle.value));
-  group?.traverse((m) => {
-    if (m instanceof THREE.Mesh && m.material instanceof THREE.MeshStandardMaterial) m.material.emissive.copy(on ? glow : black);
+  scene.traverse((o) => {
+    const { kind, key } = o.userData;
+    const selected = (kind === 'module' && key === selModule.value) || (kind === 'vehicle' && key === selVehicle.value);
+    if (selected && o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) o.material.emissive.copy(on ? glow : black);
   });
 }
 
@@ -163,24 +184,22 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const rect = renderer.domElement.getBoundingClientRect();
   pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  const groups = pickable();
-  const hit = raycaster.intersectObjects(groups, true)[0];
-  const group = hit && groups.find((g) => g.getObjectById(hit.object.id));
-  if (!group) select('', -1);
-  else if (group.userData.kind === 'vehicle') select('', group.userData.key);
-  else select(group.userData.key, -1);
+  const hit = raycaster.intersectObjects([model, vehicles], true).find((i) => i.object.userData.kind);
+  if (!hit) select('', -1);
+  else if (hit.object.userData.kind === 'vehicle') select('', hit.object.userData.key);
+  else select(hit.object.userData.key, -1);
 });
 
 // vehicles follow the station feed; indices shift when it changes, so drop any selection first
 function placeVehicles() {
-  if (!stationLoaded.value) return;
+  if (!stationLoaded.value || !modelLoaded.value) return;
   select('', -1);
   scene.remove(vehicles);
   dispose(vehicles);
-  vehicles = buildVehicles();
+  vehicles = buildVehicles(model);
   scene.add(vehicles);
 }
-watch(station, placeVehicles, { immediate: true });
+watch([station, modelLoaded], placeVehicles, { immediate: true });
 
 function dockedAgo(iso: string) {
   const days = Math.round((Date.now() - new Date(iso).getTime()) / 86400e3);
@@ -189,23 +208,8 @@ function dockedAgo(iso: string) {
   return `${days} days ago`;
 }
 
-// fake values until Lightstreamer ISSLIVE, which should only connect while the panel is open
 const teleOpen = ref(false);
-const jitter = (base: number, amp: number, dp: number) => (base + (Math.random() - 0.5) * amp).toFixed(dp);
-const readTele = () => [
-  { label: 'Attitude roll / pitch / yaw', value: `${jitter(0.4, 0.2, 1)}° / ${jitter(-2.1, 0.2, 1)}° / ${jitter(-0.8, 0.2, 1)}°` },
-  { label: 'Urine tank', value: `${jitter(41, 0.4, 0)}%` },
-  { label: 'Port array angle', value: `${jitter(212, 2, 0)}°` },
-  { label: 'Starboard array angle', value: `${jitter(148, 2, 0)}°` },
-  { label: 'Gyroscope momentum', value: `${jitter(23, 1, 0)}%` },
-  { label: 'Crew water tank', value: `${jitter(64, 0.2, 0)}%` },
-];
-const tele = ref(readTele());
-let teleTimer = 0;
-watch(teleOpen, (open) => {
-  clearInterval(teleTimer);
-  if (open) teleTimer = window.setInterval(() => { tele.value = readTele(); }, 1000);
-});
+const { rows: tele, status: teleStatus } = useTelemetry(() => teleOpen.value);
 
 const stage = useTemplateRef('stage');
 let framed = false;
@@ -215,10 +219,9 @@ const resizer = new ResizeObserver(() => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   if (!framed && w) {
-    // fit the pressurised modules (~50 units across) to the width, so a portrait phone starts zoomed out
-    const halfH = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
-    const dist = Math.max(80, 30 / Math.tan(halfH));
-    camera.position.sub(controls.target).setLength(dist).add(controls.target);
+    // the model is centred and in metres: fit ~80 m across, so a portrait phone starts on the pressurised modules
+    const halfW = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    camera.position.setLength(Math.max(120, 40 / Math.tan(halfW)));
     framed = true;
   }
 });
@@ -239,14 +242,17 @@ function dispose(root: THREE.Object3D) {
   root.traverse((o) => {
     if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
       o.geometry.dispose();
-      [o.material].flat().forEach((m) => m.dispose());
+      [o.material].flat().forEach((m) => {
+        Object.values(m).forEach((v) => { if (v instanceof THREE.Texture) v.dispose(); });
+        m.dispose();
+      });
     }
   });
 }
 
 // iOS WebGL memory is tight: free GPU resources as soon as the page goes
 onUnmounted(() => {
-  clearInterval(teleTimer);
+  unmounted = true;
   resizer.disconnect();
   timer.dispose();
   renderer.setAnimationLoop(null);
@@ -271,6 +277,8 @@ ion-content { --background: var(--backdrop); }
 .telemetry .live { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 13px; color: var(--backdrop-muted); }
 .telemetry .live b { color: var(--accent); font-weight: 600; }
 .telemetry .live b::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px; vertical-align: 1px; animation: blink 1.6s infinite; }
+.telemetry .live b.lost { color: var(--backdrop-muted); }
+.telemetry .live b.lost::before { animation: none; }
 @keyframes blink { 50% { opacity: 0.25; } }
 .sheet { padding: 6px 20px 24px; }
 .sheet h2 { margin: 10px 0 2px; font-size: 24px; font-weight: 800; }

@@ -39,12 +39,38 @@ class SyncStation implements ShouldQueue
 
         $arrivedIds = $docked->pluck('crew')->flatten(1)->pluck('id')->all();
 
+        // the first sync has nothing to compare against, so it announces nothing
+        $previous = Snapshot::find('station');
+        if ($previous) {
+            $this->notifyDockings($previous->data['docked'], $docked->all());
+        }
+
         Snapshot::put('station', [
             'expedition' => ['id' => $expedition['id'], 'name' => $expedition['name'], 'start' => $expedition['start']],
             'onboard_crew' => $station['onboard_crew'],
             'docked' => $docked->all(),
             'other_crew' => array_values(array_filter($expeditionCrew, fn (array $member) => ! in_array($member['id'], $arrivedIds, true))),
         ]);
+    }
+
+    // a vehicle moving ports shows up as one departure and one arrival
+    private function notifyDockings(array $before, array $after): void
+    {
+        $key = fn (array $docked) => "{$docked['port']}|{$docked['vehicle']}";
+        $beforeKeys = array_map($key, $before);
+        $afterKeys = array_map($key, $after);
+
+        foreach ($after as $docked) {
+            if (! in_array($key($docked), $beforeKeys, true)) {
+                SendPush::dispatch("{$docked['vehicle']} docked", "{$docked['flight']} is at {$docked['port']}.", '/station');
+            }
+        }
+
+        foreach ($before as $docked) {
+            if (! in_array($key($docked), $afterKeys, true)) {
+                SendPush::dispatch("{$docked['vehicle']} undocked", "Left {$docked['port']}.", '/station');
+            }
+        }
     }
 
     private function docked(array $port, array $onBoardIds): array

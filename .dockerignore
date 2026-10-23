@@ -1,0 +1,15 @@
+.git
+mockups
+**/node_modules
+app/dist
+app/models-src
+api/vendor
+api/.env
+api/.env.production
+api/.env.backup
+api/storage/logs/*
+api/storage/framework/cache/data/*
+api/storage/framework/sessions/*
+api/storage/framework/views/*
+api/storage/app/private/thumbs
+api/database/database.sqlite

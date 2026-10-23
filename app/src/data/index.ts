@@ -11,8 +11,6 @@ export const newsLoaded = ref(false);
 export const tle = ref(fixtures.tle);
 export const tleLoaded = ref(false);
 
-export { modules, vehicleFamilies } from "./fixtures";
-
 async function getJson(path: string) {
   const res = await fetch(path);
   if (!res.ok) throw new Error(`GET ${path} failed: ${res.status}`);

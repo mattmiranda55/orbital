@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Http\Controllers\UpcomingLaunchesController;
 use App\Models\Launch;
 use App\Services\Ll2\TrimLaunch;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Carbon;
@@ -21,8 +22,10 @@ class SyncUpcomingLaunches implements ShouldQueue
 
     public array $backoff = [60, 300];
 
-    // fields whose changes get recorded, for push notifications later
     private const WATCHED = ['net' => 'net', 'net_precision' => 'net_precision', 'status' => 'status.name'];
+
+    // LL2 nudges far-future NETs constantly; only timing changes inside this window are worth a notification
+    private const TIMING_ALERT_DAYS = 14;
 
     // page 1 alone can't tell which launches left the schedule, so only a full sweep marks the rest as gone
     public function __construct(public bool $fullSweep) {}
@@ -51,7 +54,7 @@ class SyncUpcomingLaunches implements ShouldQueue
                 $existing = $known->get($launch['id']);
 
                 if ($existing && ! $existing->ll2_updated_at->equalTo(Carbon::parse($launch['last_updated']))) {
-                    $this->recordChanges($existing, $trimmed);
+                    $this->notify($trimmed, $this->recordChanges($existing, $trimmed));
                 }
 
                 Launch::updateOrCreate(['id' => $launch['id']], [
@@ -85,15 +88,46 @@ class SyncUpcomingLaunches implements ShouldQueue
         }
     }
 
-    private function recordChanges(Launch $launch, array $trimmed): void
+    // returns field => [old, new] for what changed
+    private function recordChanges(Launch $launch, array $trimmed): array
     {
+        $changes = [];
+
         foreach (self::WATCHED as $field => $path) {
             $old = data_get($launch->data, $path);
             $new = data_get($trimmed, $path);
 
             if ($old !== $new) {
                 $launch->launchChanges()->create(['field' => $field, 'old_value' => $old, 'new_value' => $new]);
+                $changes[$field] = [$old, $new];
             }
+        }
+
+        return $changes;
+    }
+
+    // relative wording ("slipped 2 hours") so the text reads right in every time zone
+    private function notify(array $trimmed, array $changes): void
+    {
+        $net = Carbon::parse($trimmed['net']);
+        $parts = [];
+
+        if (isset($changes['status'])) {
+            $parts[] = "Status: {$changes['status'][1]}.";
+        }
+
+        if (! $net->isAfter(now()->addDays(self::TIMING_ALERT_DAYS))) {
+            if (isset($changes['net'])) {
+                $old = Carbon::parse($changes['net'][0]);
+                $shift = $old->diffForHumans($net, ['syntax' => CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2]);
+                $parts[] = $net->isAfter($old) ? "Slipped {$shift}." : "Moved {$shift} earlier.";
+            } elseif (isset($changes['net_precision'])) {
+                $parts[] = "Timing now accurate to the {$changes['net_precision'][1]}.";
+            }
+        }
+
+        if ($parts) {
+            SendPush::dispatch($trimmed['name'], implode(' ', $parts), "/launch/{$trimmed['id']}");
         }
     }
 }
