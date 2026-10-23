@@ -7,8 +7,11 @@ use App\Models\Launch;
 use App\Services\Ll2\TrimLaunch;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
+use Throwable;
 
 class SyncUpcomingLaunches implements ShouldQueue
 {
@@ -18,31 +21,49 @@ class SyncUpcomingLaunches implements ShouldQueue
 
     public array $backoff = [60, 300];
 
+    // fields whose changes get recorded, for push notifications later
+    private const WATCHED = ['net' => 'net', 'net_precision' => 'net_precision', 'status' => 'status.name'];
+
     // page 1 alone can't tell which launches left the schedule, so only a full sweep marks the rest as gone
     public function __construct(public bool $fullSweep) {}
 
     public function handle(TrimLaunch $trim): void
     {
-        $url = env('LL2_BASE_URL').'/launches/upcoming/';
-        $query = ['mode' => 'detailed', 'limit' => 100, 'lsp__id' => env('LL2_PROVIDER_IDS')];
+        $url = env('LL2_BASE_URL').'/launches/upcoming/?'.http_build_query([
+            'mode' => 'detailed',
+            'limit' => 100,
+            'lsp__id' => env('LL2_PROVIDER_IDS'),
+        ]);
         $seen = [];
 
         do {
-            $page = Http::acceptJson()->timeout(90)->get($url, $query)->throw()->json();
+            // pass whole URLs only: a Guzzle `query` option, even an empty one, replaces the URL's own query string
+            $page = Http::acceptJson()->timeout(90)->get($url)->throw()->json();
+            $this->assertDetailed($page['results']);
+            $known = Launch::query()->findMany(array_column($page['results'], 'id'))->keyBy('id');
 
             foreach ($page['results'] as $launch) {
+                try {
+                    $trimmed = $trim($launch);
+                } catch (Throwable $e) {
+                    throw new RuntimeException("Could not trim LL2 launch {$launch['id']} ({$launch['name']}): {$e->getMessage()}", previous: $e);
+                }
+                $existing = $known->get($launch['id']);
+
+                if ($existing && ! $existing->ll2_updated_at->equalTo(Carbon::parse($launch['last_updated']))) {
+                    $this->recordChanges($existing, $trimmed);
+                }
+
                 Launch::updateOrCreate(['id' => $launch['id']], [
                     'net' => $launch['net'],
                     'll2_updated_at' => $launch['last_updated'],
                     'in_schedule' => true,
-                    'data' => $trim($launch),
+                    'data' => $trimmed,
                 ]);
                 $seen[] = $launch['id'];
             }
 
-            // `next` already carries the query string
             $url = $page['next'];
-            $query = [];
         } while ($this->fullSweep && $url);
 
         if ($this->fullSweep) {
@@ -50,5 +71,29 @@ class SyncUpcomingLaunches implements ShouldQueue
         }
 
         Cache::forget(UpcomingLaunchesController::CACHE_KEY);
+    }
+
+    // guards the trimmer: normal-mode launches lack launcher_stage, timeline etc
+    private function assertDetailed(array $launches): void
+    {
+        $other = array_filter($launches, fn (array $launch) => $launch['response_mode'] !== 'detailed');
+
+        if ($other) {
+            $ids = implode(', ', array_map(fn (array $launch) => "{$launch['id']} ({$launch['response_mode']})", $other));
+
+            throw new RuntimeException('LL2 returned launches that are not in detailed mode: '.$ids);
+        }
+    }
+
+    private function recordChanges(Launch $launch, array $trimmed): void
+    {
+        foreach (self::WATCHED as $field => $path) {
+            $old = data_get($launch->data, $path);
+            $new = data_get($trimmed, $path);
+
+            if ($old !== $new) {
+                $launch->launchChanges()->create(['field' => $field, 'old_value' => $old, 'new_value' => $new]);
+            }
+        }
     }
 }

@@ -36,12 +36,12 @@
           <template v-if="vehicle">
             <h2>{{ vehicle.vehicle }}</h2>
             <p class="meta">{{ vehicle.port }}, docked {{ dockedAgo(vehicle.docked) }}</p>
-            <p class="blurb">{{ vehicleFamilies.get(vehicle.family) }}</p>
+            <p v-if="vehicleFamilies.has(vehicle.family)" class="blurb">{{ vehicleFamilies.get(vehicle.family) }}</p>
             <template v-if="vehicle.crew.length">
               <h3 class="sub">Crew who arrived on it</h3>
               <ion-list class="inset">
-                <ion-item v-for="c in vehicle.crew" :key="c.name">
-                  <div class="avatar" slot="start" :style="{ '--tone': c.tone }" aria-hidden="true">{{ initials(c.name) }}</div>
+                <ion-item v-for="c in vehicle.crew" :key="c.id">
+                  <div class="avatar" slot="start" :style="{ '--tone': toneFor(c.id) }" aria-hidden="true">{{ initials(c.name) }}</div>
                   <ion-label>
                     <h3>{{ c.name }}</h3>
                     <p>{{ c.role }}, {{ c.agency }}</p>
@@ -87,9 +87,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonModal, IonPage, IonTitle, IonToolbar } from '@ionic/vue';
 import { bookOutline, openOutline } from 'ionicons/icons';
-import { iss, modules, vehicleFamilies } from '@/data';
-import { buildStation, moduleOfPort } from '@/station/placeholder';
-import { cssVar, initials } from '@/utils/format';
+import { modules, station, stationLoaded, vehicleFamilies } from '@/data';
+import { buildStation, buildVehicles, portAnchor } from '@/station/placeholder';
+import { cssVar, initials, toneFor } from '@/utils/format';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -109,8 +109,11 @@ const stars = new THREE.BufferGeometry();
 stars.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
 scene.add(new THREE.Points(stars, new THREE.PointsMaterial({ color: new THREE.Color(cssVar('--backdrop-muted')), size: 0.8, sizeAttenuation: false })));
 
-const station = buildStation();
-scene.add(station);
+const model = buildStation();
+scene.add(model);
+let vehicles = new THREE.Group();
+scene.add(vehicles);
+const pickable = () => [...model.children, ...vehicles.children];
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(-6, -2, -2);
@@ -123,16 +126,16 @@ const selVehicle = ref(-1);
 const hintHidden = ref(false);
 const sheet = useTemplateRef('sheet');
 
-const vehicle = computed(() => (selVehicle.value >= 0 ? iss.value.docked[selVehicle.value] : undefined));
+const vehicle = computed(() => (selVehicle.value >= 0 ? station.value.docked[selVehicle.value] : undefined));
 const mod = computed(() => modules.get(selModule.value));
-const dockedHere = computed(() => iss.value.docked.map((d, i) => ({ ...d, i })).filter((d) => moduleOfPort.get(d.node) === selModule.value));
+const dockedHere = computed(() => station.value.docked.map((d, i) => ({ ...d, i })).filter((d) => portAnchor(d.port).module === selModule.value));
 const sheetOpen = computed(() => selModule.value !== '' || selVehicle.value >= 0);
 
 const glow = new THREE.Color(cssVar('--accent')).multiplyScalar(0.4);
 const black = new THREE.Color(0x000000);
 
 function highlight(on: boolean) {
-  const group = station.children.find((o) =>
+  const group = pickable().find((o) =>
     (o.userData.kind === 'module' && o.userData.key === selModule.value) || (o.userData.kind === 'vehicle' && o.userData.key === selVehicle.value));
   group?.traverse((m) => {
     if (m instanceof THREE.Mesh && m.material instanceof THREE.MeshStandardMaterial) m.material.emissive.copy(on ? glow : black);
@@ -160,12 +163,24 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const rect = renderer.domElement.getBoundingClientRect();
   pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(station.children, true)[0];
-  const group = hit && station.children.find((g) => g.getObjectById(hit.object.id));
+  const groups = pickable();
+  const hit = raycaster.intersectObjects(groups, true)[0];
+  const group = hit && groups.find((g) => g.getObjectById(hit.object.id));
   if (!group) select('', -1);
   else if (group.userData.kind === 'vehicle') select('', group.userData.key);
   else select(group.userData.key, -1);
 });
+
+// vehicles follow the station feed; indices shift when it changes, so drop any selection first
+function placeVehicles() {
+  if (!stationLoaded.value) return;
+  select('', -1);
+  scene.remove(vehicles);
+  dispose(vehicles);
+  vehicles = buildVehicles();
+  scene.add(vehicles);
+}
+watch(station, placeVehicles, { immediate: true });
 
 function dockedAgo(iso: string) {
   const days = Math.round((Date.now() - new Date(iso).getTime()) / 86400e3);
@@ -220,6 +235,15 @@ onMounted(() => {
   });
 });
 
+function dispose(root: THREE.Object3D) {
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
+      o.geometry.dispose();
+      [o.material].flat().forEach((m) => m.dispose());
+    }
+  });
+}
+
 // iOS WebGL memory is tight: free GPU resources as soon as the page goes
 onUnmounted(() => {
   clearInterval(teleTimer);
@@ -227,12 +251,7 @@ onUnmounted(() => {
   timer.dispose();
   renderer.setAnimationLoop(null);
   controls.dispose();
-  scene.traverse((o) => {
-    if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
-      o.geometry.dispose();
-      [o.material].flat().forEach((m) => m.dispose());
-    }
-  });
+  dispose(scene);
   renderer.dispose();
 });
 </script>

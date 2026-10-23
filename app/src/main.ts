@@ -1,7 +1,7 @@
 import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router';
-import { loadLaunches } from './data';
+import { loadAll } from './data';
 
 import { IonicVue } from '@ionic/vue';
 
@@ -44,7 +44,7 @@ router.isReady().then(() => {
 });
 
 // iOS PWAs get no background refresh, so refresh on open and whenever the app comes back to the foreground
-loadLaunches();
+loadAll();
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') loadLaunches();
+  if (document.visibilityState === 'visible') loadAll();
 });

@@ -72,6 +72,9 @@ export function ordinal(n: number) {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-export const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+// stable per-person tint for avatar stand-ins until astronaut photos are proxied
+export const toneFor = (id: number) => `${4 + ((id * 37) % 30)}%`;
+
+export const initials =(name: string) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
 export const thousands = (n: number) => n.toLocaleString("en-US");

@@ -1,36 +1,37 @@
 <template>
   <div class="globe">
     <canvas ref="globe" role="img" aria-label="Globe showing the station's position and ground track"></canvas>
-    <div class="pos"><span>Now over</span><b>{{ latlon }}</b></div>
-    <div class="legend"><span><i></i>Last 45 min</span><br><span><i class="next"></i>Next 45 min</span></div>
+    <div v-if="tleLoaded" class="pos"><span>Now over</span><b>{{ latlon }}</b></div>
+    <div v-if="tleLoaded" class="legend"><span><i></i>Last 45 min</span><br><span><i class="next"></i>Next 45 min</span></div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, useTemplateRef, watch } from 'vue';
 import { geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
 import { range } from 'd3-array';
-import { iss } from '@/data';
+import { issAt, useIss } from '@/composables/useIss';
+import { tleLoaded } from '@/data';
 import { land } from '@/utils/geo';
 import { cssVar } from '@/utils/format';
 
 const canvas = useTemplateRef('globe');
-const latlon = ref('');
-let timer = 0;
+const { now, satrec, position } = useIss();
 
-// fake circular orbit until CelesTrak TLE + satellite.js are wired in
-const { orbit } = iss.value;
-const inc = (orbit.inclination * Math.PI) / 180;
-const T = orbit.period_min * 60;
-const we = (2 * Math.PI) / 86164;
-const t0 = Date.now() / 1000;
-const u0 = 0.6, lon0 = -2.2;
-function subpoint(t: number) {
-  const u = u0 + (2 * Math.PI * t) / T;
-  const lat = Math.asin(Math.sin(inc) * Math.sin(u));
-  const lon = lon0 + Math.atan2(Math.cos(inc) * Math.sin(u), Math.cos(u)) - we * t;
-  return [((((lon * 180) / Math.PI + 540) % 360) - 180), (lat * 180) / Math.PI];
-}
+const latlon = computed(() => {
+  const { lat, lon } = position.value;
+  return `${Math.abs(lat).toFixed(1)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}° ${lon >= 0 ? 'E' : 'W'}`;
+});
+
+// ground track as [lon, lat] points every 30 s across the given offsets from now
+const track = (from: number, to: number) => range(from, to, 30).map((s) => {
+  const p = issAt(satrec.value, now.value + s * 1000);
+  return [p.lon, p.lat];
+});
+
+// the watcher must be registered during setup so Vue stops it on unmount; drawing starts once the land shapes load
+let draw = () => {};
+watch([now, tleLoaded], () => draw());
 
 onMounted(async () => {
   const landShape = await land;
@@ -40,40 +41,34 @@ onMounted(async () => {
   const path = geoPath(proj, ctx);
   const graticule = geoGraticule10();
   const C = { sea: cssVar('--sea'), land: cssVar('--land'), accent: cssVar('--accent'), backdrop: cssVar('--backdrop'), text: cssVar('--backdrop-text') };
-  const track = (t: number, from: number, to: number) => range(from, to, 30).map((s) => subpoint(t + s));
 
-  function draw() {
+  draw = () => {
     const size = el.clientWidth, dpr = devicePixelRatio;
     if (el.width !== size * dpr) { el.width = el.height = size * dpr; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
 
-    const t = Date.now() / 1000 - t0;
-    const [lon, lat] = subpoint(t);
-    proj.translate([size / 2, size / 2 - 10]).scale(size * 0.4).rotate([-lon, -lat * 0.6]);
+    const { lat, lon } = position.value;
+    proj.translate([size / 2, size / 2 - 10]).scale(size * 0.4).rotate(tleLoaded.value ? [-lon, -lat * 0.6] : [0, -20]);
 
     ctx.beginPath(); path({ type: 'Sphere' }); ctx.fillStyle = C.sea; ctx.fill();
     ctx.globalAlpha = 0.07; ctx.beginPath(); path(graticule); ctx.strokeStyle = C.text; ctx.lineWidth = 1; ctx.stroke();
     ctx.globalAlpha = 1; ctx.beginPath(); path(landShape); ctx.fillStyle = C.land; ctx.fill();
+    if (!tleLoaded.value) return;
 
     ctx.lineWidth = 2; ctx.strokeStyle = C.accent;
-    ctx.setLineDash([]); ctx.beginPath(); path({ type: 'LineString', coordinates: track(t, -2700, 1) }); ctx.stroke();
-    ctx.globalAlpha = 0.6; ctx.setLineDash([5, 5]); ctx.beginPath(); path({ type: 'LineString', coordinates: track(t, 0, 2701) }); ctx.stroke();
+    ctx.setLineDash([]); ctx.beginPath(); path({ type: 'LineString', coordinates: track(-2700, 1) }); ctx.stroke();
+    ctx.globalAlpha = 0.6; ctx.setLineDash([5, 5]); ctx.beginPath(); path({ type: 'LineString', coordinates: track(0, 2701) }); ctx.stroke();
     ctx.globalAlpha = 1; ctx.setLineDash([]);
 
     const [x, y] = proj([lon, lat])!;
     ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.arc(x, y, 13, 0, 2 * Math.PI); ctx.fillStyle = C.accent; ctx.fill();
     ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(x, y, 6, 0, 2 * Math.PI); ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = C.backdrop; ctx.stroke();
+  };
 
-    const ns = lat >= 0 ? 'N' : 'S', ew = lon >= 0 ? 'E' : 'W';
-    latlon.value = `${Math.abs(lat).toFixed(1)}° ${ns}, ${Math.abs(lon).toFixed(1)}° ${ew}`;
-  }
   draw();
-  timer = window.setInterval(draw, 1000);
 });
-
-onUnmounted(() => clearInterval(timer));
 </script>
 
 <style scoped>

@@ -115,8 +115,8 @@
         <template v-if="related.length">
           <h2 class="section-title">Related news</h2>
           <ion-list class="inset">
-            <ion-item v-for="a in related" :key="a.id" button :detail="false">
-              <div class="thumb small" slot="start" :style="{ '--tone': a.tone }" aria-hidden="true"></div>
+            <ion-item v-for="a in related" :key="a.id" :href="a.url" target="_blank" :detail="false">
+              <div class="thumb small" slot="start" :style="{ '--tone': toneFor(a.id) }" aria-hidden="true"></div>
               <ion-label class="ion-text-wrap">
                 <h3>{{ a.title }}</h3>
                 <p>{{ a.news_site }}, {{ timeAgo(a.published_at) }}</p>
@@ -167,7 +167,7 @@ import CountdownClock from '@/components/CountdownClock.vue';
 import LaunchTimeline from '@/components/LaunchTimeline.vue';
 import PadMap from '@/components/PadMap.vue';
 import { launches, launchesLoaded, news } from '@/data';
-import { clockTime, netLabel, ordinal, thousands, timeAgo, userTz } from '@/utils/format';
+import { clockTime, netLabel, ordinal, thousands, timeAgo, toneFor, userTz } from '@/utils/format';
 
 // read once: Ionic keeps this page alive while the global route moves on
 const id = String(useRoute().params.id);

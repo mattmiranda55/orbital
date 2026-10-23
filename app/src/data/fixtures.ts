@@ -114,37 +114,44 @@ export const launches = [
   },
 ];
 
-// tone: how much accent tints the placeholder image
+// launches: LL2 launch ids the article is tagged with
 export const news = [
-  { id: 40535, title: "Crew-12 hands the station over to Crew-13 as cargo Dragon arrives", news_site: "NASASpaceflight", tone: "28%", published_at: h(-1.2), featured: true, summary: "Four new crew members settled in aboard the station this week while a cargo Dragon brought fresh science.", launches: [] },
-  { id: 40531, title: "Falcon 9 set for Vandenberg Starlink launch overnight", news_site: "Spaceflight Now", tone: "12%", published_at: h(-3.5), featured: false, summary: "Booster B1082 is set to fly for the 26th time and land on the droneship in the Pacific.", launches: ["e2886a96"] },
-  { id: 40528, title: "New Glenn lander mission on hold after rehearsal issue", news_site: "SpaceNews", tone: "6%", published_at: h(-6), featured: false, summary: "Blue Origin says a ground-system fault during fueling needs to be fixed before a new date is set.", launches: ["9d2f61aa"] },
-  { id: 40522, title: "Spacewalk planned to swap a failed station camera", news_site: "NASA", tone: "34%", published_at: h(-9), featured: false, summary: "Two astronauts will exit the Quest airlock next week.", launches: [] },
-  { id: 40517, title: "Vulcan rolls out for its next national security launch", news_site: "Spaceflight Now", tone: "12%", published_at: h(-14), featured: false, summary: "ULA's rocket moves to the pad ahead of USSF-112.", launches: ["5c0b9e44"] },
-  { id: 40509, title: "Europe's next cargo vehicle passes design review", news_site: "ESA", tone: "18%", published_at: h(-22), featured: false, summary: "The vehicle is on track for a first flight later this decade.", launches: [] },
-  { id: 40501, title: "Starlink passes another subscriber milestone", news_site: "Teslarati", tone: "2%", published_at: h(-30), featured: false, summary: "SpaceX's satellite internet service keeps growing.", launches: ["e2886a96"] },
+  { id: 40535, title: "Crew-12 hands the station over to Crew-13 as cargo Dragon arrives", url: "https://example.com/40535", image_url: "https://example.com/40535.jpg", news_site: "NASASpaceflight", summary: "Four new crew members settled in aboard the station this week while a cargo Dragon brought fresh science.", published_at: h(-1.2), featured: true, launches: [] },
+  { id: 40531, title: "Falcon 9 set for Vandenberg Starlink launch overnight", url: "https://example.com/40531", image_url: "https://example.com/40531.jpg", news_site: "Spaceflight Now", summary: "Booster B1082 is set to fly for the 26th time and land on the droneship in the Pacific.", published_at: h(-3.5), featured: false, launches: ["e2886a96"] },
+  { id: 40528, title: "New Glenn lander mission on hold after rehearsal issue", url: "https://example.com/40528", image_url: "https://example.com/40528.jpg", news_site: "SpaceNews", summary: "Blue Origin says a ground-system fault during fueling needs to be fixed before a new date is set.", published_at: h(-6), featured: false, launches: ["9d2f61aa"] },
 ];
 
-export const iss = {
-  expedition: { id: 168, name: "Expedition 75" },
+// CelesTrak OMM elements, trimmed to what satellite.js json2satrec reads
+export const tle = {
+  OBJECT_NAME: "ISS (ZARYA)", OBJECT_ID: "1998-067A", EPOCH: "2026-10-22T23:36:04.393152",
+  MEAN_MOTION: 15.49006294, ECCENTRICITY: 0.00068639, INCLINATION: 51.6334, RA_OF_ASC_NODE: 27.6879,
+  ARG_OF_PERICENTER: 297.6388, MEAN_ANOMALY: 62.3903, NORAD_CAT_ID: 25544, ELEMENT_SET_NO: 999,
+  REV_AT_EPOCH: 59156, BSTAR: 0.00018355787, MEAN_MOTION_DOT: 9.682e-5, MEAN_MOTION_DDOT: 0,
+};
+
+// docked crew: the vehicle's launch crew still on board; other_crew: expedition members on no docked vehicle
+export const station = {
+  expedition: { id: 168, name: "Expedition 75", start: h(-2100) },
   onboard_crew: 7,
-  orbit: { inclination: 51.64, period_min: 92.9, altitude_km: 418, speed_kmh: 27580 },
   docked: [
-    { port: "Harmony forward", node: "IDA2", vehicle: "Crew Dragon Grace", family: "dragon", flight: "Crew-13", docked: h(-70), crew: [
-      { name: "Ava Lindqvist", role: "Spacecraft commander", agency: "NASA", tone: "30%" },
-      { name: "Marcus Bell", role: "Pilot", agency: "NASA", tone: "8%" },
-      { name: "Noor Haddad", role: "Mission specialist", agency: "CSA", tone: "22%" },
-      { name: "Ilya Petrenko", role: "Mission specialist", agency: "Roscosmos", tone: "14%" },
+    { port: "Harmony forward", vehicle: "Crew Dragon Grace", family: "dragon", flight: "Crew-13", docked: h(-70), crew: [
+      { id: 9001, name: "Ava Lindqvist", role: "Spacecraft Commander", agency: "NASA" },
+      { id: 9002, name: "Marcus Bell", role: "Pilot", agency: "NASA" },
+      { id: 9003, name: "Noor Haddad", role: "Flight Engineer", agency: "CSA" },
+      { id: 9004, name: "Ilya Petrenko", role: "Flight Engineer", agency: "RFSA" },
     ] },
-    { port: "Harmony zenith", node: "IDA3", vehicle: "Cargo Dragon", family: "dragon", flight: "CRS-34", docked: h(-30), crew: [] },
-    { port: "Prichal nadir", node: "Prichal", vehicle: "Soyuz MS-29", family: "soyuz", flight: "Soyuz MS-29", docked: h(-1100), crew: [
-      { name: "Sergei Volkov", role: "Commander", agency: "Roscosmos", tone: "26%" },
-      { name: "Dina Orlova", role: "Flight engineer", agency: "Roscosmos", tone: "4%" },
-      { name: "Priya Raman", role: "Flight engineer", agency: "NASA", tone: "18%" },
+    { port: "Harmony zenith", vehicle: "Cargo Dragon", family: "dragon", flight: "CRS-34", docked: h(-30), crew: [] },
+    { port: "Prichal nadir", vehicle: "Soyuz MS-29", family: "soyuz", flight: "Soyuz MS-29", docked: h(-1100), crew: [
+      { id: 9005, name: "Sergei Volkov", role: "Commander", agency: "RFSA" },
+      { id: 9006, name: "Dina Orlova", role: "Flight Engineer", agency: "RFSA" },
+      { id: 9007, name: "Priya Raman", role: "Flight Engineer", agency: "NASA" },
     ] },
-    { port: "Zvezda aft", node: "Zvezda_SM", vehicle: "Progress MS-33", family: "progress", flight: "Progress MS-33", docked: h(-2000), crew: [] },
-    { port: "Poisk zenith", node: "MRM2", vehicle: "Progress MS-34", family: "progress", flight: "Progress MS-34", docked: h(-400), crew: [] },
-    { port: "Unity nadir", node: "Node1", vehicle: "Cygnus NG-24", family: "cygnus", flight: "NG-24", docked: h(-900), crew: [] },
+    { port: "Zvezda aft", vehicle: "Progress MS-33", family: "progress", flight: "Progress MS-33", docked: h(-2000), crew: [] },
+    { port: "Poisk zenith", vehicle: "Progress MS-34", family: "progress", flight: "Progress MS-34", docked: h(-400), crew: [] },
+    { port: "Unity nadir", vehicle: "Cygnus NG-24", family: "cygnus", flight: "NG-24", docked: h(-900), crew: [] },
+  ],
+  other_crew: [
+    { id: 9008, name: "Kenji Arai", role: "Flight Engineer", agency: "JAXA" },
   ],
 };
 

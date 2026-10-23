@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { iss } from '@/data';
+import { station } from '@/data';
 
 // Primitive stand-in for the NASA IGOAL glTF: same node names, so picking and the info cards carry over.
 
@@ -23,19 +23,23 @@ function part(key: string, ...meshes: THREE.Object3D[]) {
   return g;
 }
 
+// LL2 docking_location name -> where a vehicle sits and which module owns the port; the IGOAL model will use its IDA / PMA nodes here
 const ports = new Map(Object.entries({
-  IDA2: { pos: new THREE.Vector3(13.6, 0, 0), dir: X },
-  IDA3: { pos: new THREE.Vector3(10, 2.2, 0), dir: Y },
-  Prichal: { pos: new THREE.Vector3(-20.5, -18.3, 0), dir: negY },
-  Zvezda_SM: { pos: new THREE.Vector3(-31.5, 0, 0), dir: negX },
-  MRM2: { pos: new THREE.Vector3(-20.5, 5.9, 0), dir: Y },
-  Node1: { pos: new THREE.Vector3(-4, -2.3, 0), dir: negY },
+  'Harmony forward': { pos: new THREE.Vector3(13.6, 0, 0), dir: X, module: 'Node2' },
+  'Harmony zenith': { pos: new THREE.Vector3(10, 2.2, 0), dir: Y, module: 'Node2' },
+  'Harmony nadir': { pos: new THREE.Vector3(10, -2.2, 0), dir: negY, module: 'Node2' },
+  'Unity nadir': { pos: new THREE.Vector3(-4, -2.3, 0), dir: negY, module: 'Node1' },
+  'Zvezda aft': { pos: new THREE.Vector3(-31.5, 0, 0), dir: negX, module: 'Zvezda_SM' },
+  'Poisk zenith': { pos: new THREE.Vector3(-20.5, 5.9, 0), dir: Y, module: 'MRM2' },
+  'Rassvet nadir': { pos: new THREE.Vector3(-12, -7.6, 0), dir: negY, module: 'MRM1' },
+  'Prichal nadir': { pos: new THREE.Vector3(-20.5, -18.3, 0), dir: negY, module: 'Prichal' },
 }));
 
-// docking adapter node -> the module it belongs to
-export const moduleOfPort = new Map(Object.entries({
-  IDA2: 'Node2', IDA3: 'Node2', Prichal: 'Prichal', Zvezda_SM: 'Zvezda_SM', MRM2: 'MRM2', Node1: 'Node1',
-}));
+export function portAnchor(name: string) {
+  const port = ports.get(name);
+  if (!port) throw new Error(`No 3D anchor for docking port "${name}"`);
+  return port;
+}
 
 // built along +Y, then pointed out of the port
 function vehicle(family: string) {
@@ -93,14 +97,19 @@ export function buildStation() {
   }
   root.add(part('Arrays', ...wings));
 
-  iss.value.docked.forEach((d, i) => {
-    const p = ports.get(d.node)!;
+  return root;
+}
+
+// userData.key is the index into station.docked
+export function buildVehicles() {
+  const root = new THREE.Group();
+  station.value.docked.forEach((d, i) => {
+    const p = portAnchor(d.port);
     const v = vehicle(d.family);
     v.quaternion.setFromUnitVectors(Y, p.dir);
     v.position.copy(p.pos);
     v.userData = { kind: 'vehicle', key: i };
     root.add(v);
   });
-
   return root;
 }
