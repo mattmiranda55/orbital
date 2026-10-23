@@ -1,0 +1,47 @@
+{
+  "name": "app",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc && vite build",
+    "preview": "vite preview",
+    "test:e2e": "cypress run",
+    "test:unit": "vitest",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@ionic/vue": "^9.0.0",
+    "@ionic/vue-router": "^9.0.0",
+    "d3-array": "^3.2.4",
+    "d3-geo": "^3.1.1",
+    "dseg": "^0.46.0",
+    "ionicons": "^8.1.0",
+    "three": "^0.186.1",
+    "topojson-client": "^3.1.0",
+    "vue": "^3.5.0",
+    "vue-router": "^5.0.0",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/d3-array": "^3.2.2",
+    "@types/d3-geo": "^3.1.1",
+    "@types/three": "^0.186.0",
+    "@types/topojson-client": "^3.1.5",
+    "@vitejs/plugin-legacy": "^8.0.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "@vue/eslint-config-typescript": "^12.0.0",
+    "@vue/test-utils": "^2.3.0",
+    "cypress": "^13.5.0",
+    "eslint": "^8.35.0",
+    "eslint-plugin-vue": "^9.9.0",
+    "jsdom": "^22.1.0",
+    "terser": "^5.16.0",
+    "typescript": "~5.9.0",
+    "vite": "^8.0.0",
+    "vitest": "~4.0.18",
+    "vue-tsc": "^2.1.10"
+  },
+  "description": "An Ionic project"
+}

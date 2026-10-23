@@ -1,0 +1,197 @@
+<template>
+  <ion-page>
+    <ion-header :translucent="true">
+      <ion-toolbar>
+        <ion-buttons slot="start">
+          <ion-back-button default-href="/tabs/launches" text="Launches" />
+        </ion-buttons>
+        <ion-buttons slot="end">
+          <ion-button aria-label="Notify me about this launch">
+            <ion-icon slot="icon-only" :icon="notificationsOutline" />
+          </ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content :fullscreen="true">
+      <p v-if="!L" class="prose muted missing">This launch is no longer on the schedule.</p>
+      <template v-else>
+        <div class="head">
+          <div class="mark" aria-hidden="true">{{ L.provider.abbrev }}</div>
+          <p>{{ L.provider.name }}<br>{{ L.rocket }}</p>
+        </div>
+        <h1 class="title">{{ L.name }}</h1>
+        <p class="sub"><span class="status" :class="L.status.key">{{ L.status.name }}</span></p>
+
+        <div class="clock-card">
+          <CountdownClock class="clock-sm" :net="L.net" />
+          <div class="times">
+            <div>Your time<b>{{ netLabel(L.net, L.net_precision, userTz) }}</b></div>
+            <div>At the pad<b>{{ netLabel(L.net, L.net_precision, L.pad.tz) }}</b></div>
+          </div>
+          <div v-if="L.window_start && L.window_end" class="card-foot">
+            <span>Window</span><span>{{ clockTime(L.window_start) }} to {{ clockTime(L.window_end) }}</span>
+          </div>
+        </div>
+
+        <template v-if="L.vid_urls">
+          <h2 class="section-title">Watch</h2>
+          <ion-list class="inset">
+            <ion-item v-for="v in L.vid_urls" :key="v.title" button :detail="true">
+              <ion-icon slot="start" :icon="playCircle" color="primary" />
+              <ion-label>
+                <h3>{{ v.title }}</h3>
+                <p v-if="v.live"><span class="live-badge">Live now</span> on {{ v.source }}</p>
+                <p v-else>{{ v.publisher }} on {{ v.source }}, starts {{ clockTime(v.start_time) }}</p>
+              </ion-label>
+            </ion-item>
+          </ion-list>
+        </template>
+
+        <h2 class="section-title">Mission</h2>
+        <p class="prose">{{ L.mission.description }}</p>
+        <dl class="facts spaced">
+          <div><dt>Type</dt><dd>{{ L.mission.type }}</dd></div>
+          <div><dt>Orbit</dt><dd>{{ L.mission.orbit.name }}</dd></div>
+        </dl>
+
+        <template v-if="L.probability != null">
+          <h2 class="section-title">Weather</h2>
+          <div class="panel">
+            <b>{{ L.probability }}% chance of acceptable weather</b>
+            <div class="bar"><i :style="{ width: `${L.probability}%` }"></i></div>
+            <p class="muted">{{ L.weather_concerns }}</p>
+          </div>
+        </template>
+
+        <template v-if="L.configuration">
+          <h2 class="section-title">Rocket</h2>
+          <p class="prose">{{ L.configuration.description }}</p>
+          <dl class="facts spaced">
+            <div><dt>Height</dt><dd>{{ L.configuration.length }} m</dd></div>
+            <div><dt>Diameter</dt><dd>{{ L.configuration.diameter }} m</dd></div>
+            <div><dt>To low Earth orbit</dt><dd>{{ thousands(L.configuration.leo_capacity) }} kg</dd></div>
+            <div><dt>To GTO</dt><dd>{{ thousands(L.configuration.gto_capacity) }} kg</dd></div>
+            <div><dt>Launches</dt><dd>{{ L.configuration.successful_launches + L.configuration.failed_launches }} ({{ L.configuration.failed_launches }} failed)</dd></div>
+            <div><dt>Landings</dt><dd>{{ L.configuration.successful_landings }} of {{ L.configuration.attempted_landings }}</dd></div>
+          </dl>
+        </template>
+
+        <template v-if="L.booster">
+          <h2 class="section-title">Booster</h2>
+          <dl class="facts">
+            <div><dt>Booster</dt><dd>{{ L.booster.serial_number }}</dd></div>
+            <div><dt>This flight</dt><dd>{{ ordinal(L.booster.launcher_flight_number) }}</dd></div>
+            <div><dt>Since last flight</dt><dd>{{ L.booster.turn_around_time }}</dd></div>
+            <div><dt>Last flew on</dt><dd>{{ L.booster.previous_flight }}</dd></div>
+          </dl>
+          <div class="panel">
+            <b>Landing on {{ L.booster.landing.location }}</b>
+            <span class="muted">Droneship {{ L.booster.landing.abbrev }}, {{ thousands(L.booster.landing.downrange_distance) }} km downrange</span>
+          </div>
+        </template>
+
+        <h2 class="section-title">Launch pad</h2>
+        <PadMap :lat="L.pad.lat" :lon="L.pad.lon" :label="`Map of ${L.pad.location}`" />
+        <ion-list class="inset spaced-sm">
+          <ion-item>
+            <ion-label>
+              <h3>{{ L.pad.name }}</h3>
+              <p>{{ L.pad.location }}</p>
+              <template v-if="L.stats">
+                <p>{{ thousands(L.stats.pad_launch_attempt_count) }} launches from this pad</p>
+                <p>Pad turnaround {{ L.stats.pad_turnaround }}</p>
+              </template>
+            </ion-label>
+          </ion-item>
+        </ion-list>
+
+        <template v-if="L.timeline">
+          <h2 class="section-title">Timeline</h2>
+          <LaunchTimeline :launch-id="L.id" />
+        </template>
+
+        <template v-if="related.length">
+          <h2 class="section-title">Related news</h2>
+          <ion-list class="inset">
+            <ion-item v-for="a in related" :key="a.id" button :detail="false">
+              <div class="thumb small" slot="start" :style="{ '--tone': a.tone }" aria-hidden="true"></div>
+              <ion-label class="ion-text-wrap">
+                <h3>{{ a.title }}</h3>
+                <p>{{ a.news_site }}, {{ timeAgo(a.published_at) }}</p>
+              </ion-label>
+            </ion-item>
+          </ion-list>
+        </template>
+
+        <template v-if="L.updates">
+          <h2 class="section-title">Updates</h2>
+          <ion-list class="inset">
+            <ion-item v-for="u in L.updates" :key="u.created_on">
+              <ion-label class="ion-text-wrap">
+                <h3>{{ u.comment }}</h3>
+                <p>{{ timeAgo(u.created_on) }}</p>
+              </ion-label>
+            </ion-item>
+          </ion-list>
+        </template>
+
+        <h2 class="section-title">Links</h2>
+        <ion-list class="inset">
+          <template v-if="L.info_urls">
+            <ion-item v-for="u in L.info_urls" :key="u.title" button>
+              <ion-icon slot="start" :icon="globeOutline" />
+              <ion-label>{{ u.title }} on {{ u.source }}</ion-label>
+              <ion-icon slot="end" :icon="openOutline" class="muted" />
+            </ion-item>
+          </template>
+          <ion-item button>
+            <ion-icon slot="start" :icon="analyticsOutline" />
+            <ion-label>Trajectory on Flight Club</ion-label>
+            <ion-icon slot="end" :icon="openOutline" class="muted" />
+          </ion-item>
+        </ion-list>
+        <p v-if="L.stats" class="prose muted year-count">{{ L.provider.name }}'s {{ ordinal(L.stats.agency_launch_attempt_count_year) }} launch this year.</p>
+      </template>
+    </ion-content>
+  </ion-page>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonPage, IonToolbar } from '@ionic/vue';
+import { analyticsOutline, globeOutline, notificationsOutline, openOutline, playCircle } from 'ionicons/icons';
+import CountdownClock from '@/components/CountdownClock.vue';
+import LaunchTimeline from '@/components/LaunchTimeline.vue';
+import PadMap from '@/components/PadMap.vue';
+import { launches, news } from '@/data';
+import { clockTime, netLabel, ordinal, thousands, timeAgo, userTz } from '@/utils/format';
+
+// read once: Ionic keeps this page alive while the global route moves on
+const id = String(useRoute().params.id);
+
+const L = computed(() => launches.value.find((l) => l.id === id));
+const related = computed(() => news.value.filter((a) => a.launches.includes(id)));
+</script>
+
+<style scoped>
+.head { display: flex; gap: 12px; align-items: center; margin: 8px 20px 0; }
+.head p { margin: 0; font-size: 14px; color: var(--muted); }
+h1.title { margin: 10px 20px 2px; font-size: 30px; font-weight: 800; line-height: 1.1; letter-spacing: -0.01em; }
+.sub { margin: 0 20px; color: var(--muted); font-size: 15px; }
+.clock-card { margin-top: 18px; }
+.clock-card .clock-sm { font-size: calc(var(--clock-size) * 0.875); }
+.times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; font-size: 13px; color: var(--backdrop-muted); }
+.times b { display: block; color: var(--backdrop-text); font-size: 15px; font-weight: 600; }
+.live-badge { color: var(--accent-ink); font-weight: 600; }
+.spaced { margin-top: 14px; }
+.spaced-sm { margin-top: 10px; }
+.panel { margin: 10px 16px 0; padding: 12px 14px; border-radius: 14px; background: var(--ion-item-background); font-size: 15px; line-height: 1.45; }
+.panel b { display: block; font-size: 17px; }
+.panel p { margin: 8px 0 0; }
+.bar { height: 8px; border-radius: 4px; background: var(--hairline); overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; background: var(--go); }
+.thumb.small { width: 56px; height: 56px; }
+.year-count { margin-top: 20px; margin-bottom: 40px; font-size: 14px; }
+.missing { margin-top: 24px; }
+</style>

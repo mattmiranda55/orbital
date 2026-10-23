@@ -1,0 +1,264 @@
+<template>
+  <ion-page>
+    <ion-header>
+      <ion-toolbar>
+        <ion-buttons slot="start">
+          <ion-back-button default-href="/tabs/iss" text="ISS" />
+        </ion-buttons>
+        <ion-title>Station</ion-title>
+        <ion-buttons slot="end">
+          <ion-button :aria-pressed="String(teleOpen)" @click="teleOpen = !teleOpen">Telemetry</ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content :scroll-y="false">
+      <div ref="stage" slot="fixed" class="stage"></div>
+      <div slot="fixed" class="hint" :class="{ hidden: hintHidden || teleOpen }">Tap a module or a docked vehicle</div>
+      <div v-if="teleOpen" slot="fixed" class="telemetry">
+        <div class="live"><span>Live from the station</span><b>Live</b></div>
+        <dl class="grid">
+          <div v-for="r in tele" :key="r.label"><dt>{{ r.label }}</dt><dd>{{ r.value }}</dd></div>
+        </dl>
+      </div>
+    </ion-content>
+
+    <ion-modal
+      ref="sheet"
+      :is-open="sheetOpen"
+      :breakpoints="[0, 0.38, 0.7]"
+      :initial-breakpoint="0.38"
+      :backdrop-breakpoint="0.7"
+      :handle="true"
+      @did-dismiss="select('', -1)"
+    >
+      <ion-content>
+        <div class="sheet">
+          <template v-if="vehicle">
+            <h2>{{ vehicle.vehicle }}</h2>
+            <p class="meta">{{ vehicle.port }}, docked {{ dockedAgo(vehicle.docked) }}</p>
+            <p class="blurb">{{ vehicleFamilies.get(vehicle.family) }}</p>
+            <template v-if="vehicle.crew.length">
+              <h3 class="sub">Crew who arrived on it</h3>
+              <ion-list class="inset">
+                <ion-item v-for="c in vehicle.crew" :key="c.name">
+                  <div class="avatar" slot="start" :style="{ '--tone': c.tone }" aria-hidden="true">{{ initials(c.name) }}</div>
+                  <ion-label>
+                    <h3>{{ c.name }}</h3>
+                    <p>{{ c.role }}, {{ c.agency }}</p>
+                  </ion-label>
+                </ion-item>
+              </ion-list>
+            </template>
+            <p v-else class="meta uncrewed">Uncrewed cargo flight.</p>
+          </template>
+
+          <template v-else-if="mod">
+            <h2>{{ mod.name }}</h2>
+            <p class="meta">{{ mod.agency }}, since {{ mod.year }}</p>
+            <p class="blurb">{{ mod.blurb }}</p>
+            <template v-if="dockedHere.length">
+              <h3 class="sub">Docked here</h3>
+              <ion-list class="inset">
+                <ion-item v-for="d in dockedHere" :key="d.i" button :detail="true" @click="select('', d.i)">
+                  <ion-label>
+                    <h3>{{ d.vehicle }}</h3>
+                    <p>{{ d.port }}</p>
+                  </ion-label>
+                </ion-item>
+              </ion-list>
+            </template>
+            <ion-list class="inset wiki">
+              <ion-item button :detail="false">
+                <ion-icon slot="start" :icon="bookOutline" />
+                <ion-label>Read more on Wikipedia</ion-label>
+                <ion-icon slot="end" :icon="openOutline" />
+              </ion-item>
+            </ion-list>
+          </template>
+        </div>
+      </ion-content>
+    </ion-modal>
+  </ion-page>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonModal, IonPage, IonTitle, IonToolbar } from '@ionic/vue';
+import { bookOutline, openOutline } from 'ionicons/icons';
+import { iss, modules, vehicleFamilies } from '@/data';
+import { buildStation, moduleOfPort } from '@/station/placeholder';
+import { cssVar, initials } from '@/utils/format';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(cssVar('--backdrop'));
+const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 1000);
+camera.position.set(62, 38, 74);
+
+scene.add(new THREE.HemisphereLight(0xeeeeee, new THREE.Color(cssVar('--backdrop-raised')), 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(40, 60, 30);
+scene.add(sun);
+
+const starPos = new Float32Array(1200 * 3).map(() => (Math.random() - 0.5) * 800);
+const stars = new THREE.BufferGeometry();
+stars.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+scene.add(new THREE.Points(stars, new THREE.PointsMaterial({ color: new THREE.Color(cssVar('--backdrop-muted')), size: 0.8, sizeAttenuation: false })));
+
+const station = buildStation();
+scene.add(station);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(-6, -2, -2);
+controls.enableDamping = true;
+controls.minDistance = 25;
+controls.maxDistance = 320;
+
+const selModule = ref('');
+const selVehicle = ref(-1);
+const hintHidden = ref(false);
+const sheet = useTemplateRef('sheet');
+
+const vehicle = computed(() => (selVehicle.value >= 0 ? iss.value.docked[selVehicle.value] : undefined));
+const mod = computed(() => modules.get(selModule.value));
+const dockedHere = computed(() => iss.value.docked.map((d, i) => ({ ...d, i })).filter((d) => moduleOfPort.get(d.node) === selModule.value));
+const sheetOpen = computed(() => selModule.value !== '' || selVehicle.value >= 0);
+
+const glow = new THREE.Color(cssVar('--accent')).multiplyScalar(0.4);
+const black = new THREE.Color(0x000000);
+
+function highlight(on: boolean) {
+  const group = station.children.find((o) =>
+    (o.userData.kind === 'module' && o.userData.key === selModule.value) || (o.userData.kind === 'vehicle' && o.userData.key === selVehicle.value));
+  group?.traverse((m) => {
+    if (m instanceof THREE.Mesh && m.material instanceof THREE.MeshStandardMaterial) m.material.emissive.copy(on ? glow : black);
+  });
+}
+
+// pass '' / -1 to clear either side
+function select(moduleKey: string, vehicleIndex: number) {
+  highlight(false);
+  const wasOpen = sheetOpen.value;
+  selModule.value = moduleKey;
+  selVehicle.value = vehicleIndex;
+  highlight(true);
+  if (sheetOpen.value) hintHidden.value = true;
+  if (wasOpen && sheetOpen.value) sheet.value!.$el.setCurrentBreakpoint(0.38);
+}
+
+// a short press, so orbiting never selects
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let down = { x: 0, y: 0, t: 0 };
+renderer.domElement.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || performance.now() - down.t > 350) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hit = raycaster.intersectObjects(station.children, true)[0];
+  const group = hit && station.children.find((g) => g.getObjectById(hit.object.id));
+  if (!group) select('', -1);
+  else if (group.userData.kind === 'vehicle') select('', group.userData.key);
+  else select(group.userData.key, -1);
+});
+
+function dockedAgo(iso: string) {
+  const days = Math.round((Date.now() - new Date(iso).getTime()) / 86400e3);
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  return `${days} days ago`;
+}
+
+// fake values until Lightstreamer ISSLIVE, which should only connect while the panel is open
+const teleOpen = ref(false);
+const jitter = (base: number, amp: number, dp: number) => (base + (Math.random() - 0.5) * amp).toFixed(dp);
+const readTele = () => [
+  { label: 'Attitude roll / pitch / yaw', value: `${jitter(0.4, 0.2, 1)}° / ${jitter(-2.1, 0.2, 1)}° / ${jitter(-0.8, 0.2, 1)}°` },
+  { label: 'Urine tank', value: `${jitter(41, 0.4, 0)}%` },
+  { label: 'Port array angle', value: `${jitter(212, 2, 0)}°` },
+  { label: 'Starboard array angle', value: `${jitter(148, 2, 0)}°` },
+  { label: 'Gyroscope momentum', value: `${jitter(23, 1, 0)}%` },
+  { label: 'Crew water tank', value: `${jitter(64, 0.2, 0)}%` },
+];
+const tele = ref(readTele());
+let teleTimer = 0;
+watch(teleOpen, (open) => {
+  clearInterval(teleTimer);
+  if (open) teleTimer = window.setInterval(() => { tele.value = readTele(); }, 1000);
+});
+
+const stage = useTemplateRef('stage');
+let framed = false;
+const resizer = new ResizeObserver(() => {
+  const { clientWidth: w, clientHeight: h } = stage.value!;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  if (!framed && w) {
+    // fit the pressurised modules (~50 units across) to the width, so a portrait phone starts zoomed out
+    const halfH = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    const dist = Math.max(80, 30 / Math.tan(halfH));
+    camera.position.sub(controls.target).setLength(dist).add(controls.target);
+    framed = true;
+  }
+});
+const timer = new THREE.Timer();
+
+onMounted(() => {
+  stage.value!.appendChild(renderer.domElement);
+  resizer.observe(stage.value!);
+  timer.connect(document);
+  renderer.setAnimationLoop(() => {
+    timer.update();
+    controls.update(timer.getDelta());
+    renderer.render(scene, camera);
+  });
+});
+
+// iOS WebGL memory is tight: free GPU resources as soon as the page goes
+onUnmounted(() => {
+  clearInterval(teleTimer);
+  resizer.disconnect();
+  timer.dispose();
+  renderer.setAnimationLoop(null);
+  controls.dispose();
+  scene.traverse((o) => {
+    if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
+      o.geometry.dispose();
+      [o.material].flat().forEach((m) => m.dispose());
+    }
+  });
+  renderer.dispose();
+});
+</script>
+
+<style scoped>
+ion-toolbar { --background: color-mix(in srgb, var(--backdrop) 90%, transparent); --color: var(--backdrop-text); }
+ion-back-button, ion-toolbar ion-button { --color: var(--accent); }
+ion-content { --background: var(--backdrop); }
+.stage { position: absolute; inset: 0; touch-action: none; }
+.stage :deep(canvas) { display: block; }
+.hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: color-mix(in srgb, var(--backdrop-raised) 90%, transparent); color: var(--backdrop-muted); font-size: 13px; white-space: nowrap; pointer-events: none; transition: opacity 0.4s; }
+.hint.hidden { opacity: 0; }
+.telemetry { position: absolute; left: 12px; right: 12px; top: 8px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--backdrop-raised) 94%, transparent); color: var(--backdrop-text); }
+.telemetry .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0; }
+.telemetry dt { font-size: 12px; color: var(--backdrop-muted); }
+.telemetry dd { margin: 1px 0 0; font-family: var(--font-display); font-size: 20px; font-stretch: var(--display-stretch); font-weight: 700; font-variant-numeric: tabular-nums; }
+.telemetry .live { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 13px; color: var(--backdrop-muted); }
+.telemetry .live b { color: var(--accent); font-weight: 600; }
+.telemetry .live b::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px; vertical-align: 1px; animation: blink 1.6s infinite; }
+@keyframes blink { 50% { opacity: 0.25; } }
+.sheet { padding: 6px 20px 24px; }
+.sheet h2 { margin: 10px 0 2px; font-size: 24px; font-weight: 800; }
+.sheet .meta { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+.sheet .blurb { margin: 0; font-size: 16px; line-height: 1.5; max-width: 60ch; }
+.sheet .sub { margin: 18px 0 6px; font-size: 15px; font-weight: 700; color: var(--muted); }
+.sheet ion-list { margin: 0 -4px; border-radius: 12px; }
+.sheet .wiki { margin-top: 14px; }
+.sheet .uncrewed { margin-top: 14px; }
+</style>
