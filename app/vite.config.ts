@@ -40,6 +40,10 @@ export default defineConfig(({ mode }) => {
         },
       }),
     ],
+    // satellite.js's WASM pthreads worker uses top-level await, which the default iife worker format can't bundle
+    worker: {
+      format: 'es',
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),

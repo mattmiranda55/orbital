@@ -1,7 +1,7 @@
-# podman-compose --env-file api/.env.production up -d --build   (--env-file fills ${DB_*}; the app containers read the same file via env_file)
+# podman-compose --env-file api/.env.production up -d   (--env-file fills ${DB_*}; the app containers read the same file via env_file)
+# no `build:` here: the image is built locally and loaded onto the server by deploy/ship.sh
 
 x-app: &app
-  build: .
   image: localhost/orbital
   env_file: api/.env.production
   volumes:
