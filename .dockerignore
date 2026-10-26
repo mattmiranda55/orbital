@@ -7,6 +7,7 @@ api/vendor
 api/.env
 api/.env.production
 api/.env.backup
+api/bootstrap/cache/*.php
 api/storage/logs/*
 api/storage/framework/cache/data/*
 api/storage/framework/sessions/*
