@@ -26,7 +26,8 @@ class TrimLaunch
             'rocket' => $configuration['full_name'],
             'status' => $this->status($launch['status']),
             'net' => $launch['net'],
-            'net_precision' => $launch['net_precision']['name'],
+            // null on far-future launches like Artemis VI; the app shows those month-only
+            'net_precision' => data_get($launch, 'net_precision.name'),
             'window_start' => $launch['window_start'],
             'window_end' => $launch['window_end'],
             'image' => data_get($launch, 'image.thumbnail_url'),
