@@ -13,7 +13,9 @@
     </ion-header>
     <ion-content :scroll-y="false">
       <div ref="stage" slot="fixed" class="stage"></div>
-      <div slot="fixed" class="hint" :class="{ hidden: (hintHidden || teleOpen) && !modelError }">{{ hint }}</div>
+      <div slot="fixed" class="hint" :class="{ hidden: (hintHidden || teleOpen) && !modelError }">
+        <ion-spinner v-if="!modelLoaded && !modelError" name="crescent" />{{ hint }}
+      </div>
       <div v-if="teleOpen" slot="fixed" class="telemetry">
         <div class="live"><span>Live from the station</span><b :class="{ lost: teleStatus !== 'Live' }">{{ teleStatus }}</b></div>
         <dl class="grid">
@@ -85,7 +87,7 @@
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonModal, IonPage, IonTitle, IonToolbar } from '@ionic/vue';
+import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonModal, IonPage, IonSpinner, IonTitle, IonToolbar } from '@ionic/vue';
 import { bookOutline, openOutline } from 'ionicons/icons';
 import { station, stationLoaded } from '@/data';
 import { loadStationModel, modules } from '@/station/model';
@@ -259,6 +261,8 @@ onUnmounted(() => {
   controls.dispose();
   dispose(scene);
   renderer.dispose();
+  // iOS caps live WebGL contexts and dispose() keeps this one; without this a later visit can't create a renderer and the page stays blank
+  renderer.forceContextLoss();
 });
 </script>
 
@@ -270,6 +274,7 @@ ion-content { --background: var(--backdrop); }
 .stage :deep(canvas) { display: block; }
 .hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: color-mix(in srgb, var(--backdrop-raised) 90%, transparent); color: var(--backdrop-muted); font-size: 13px; white-space: nowrap; pointer-events: none; transition: opacity 0.4s; }
 .hint.hidden { opacity: 0; }
+.hint ion-spinner { width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; color: var(--accent); }
 .telemetry { position: absolute; left: 12px; right: 12px; top: 8px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--backdrop-raised) 94%, transparent); color: var(--backdrop-text); }
 .telemetry .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0; }
 .telemetry dt { font-size: 12px; color: var(--backdrop-muted); }

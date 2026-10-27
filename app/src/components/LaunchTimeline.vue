@@ -20,13 +20,13 @@
 <script setup lang="ts">
 import { computed, onMounted, useTemplateRef, watch } from 'vue';
 import { useNow } from '@/composables/useNow';
-import { launches } from '@/data';
+import { findLaunch } from '@/data';
 import { relSeconds, relTime } from '@/utils/format';
 
 // only rendered for launches that have a timeline
 const props = defineProps({ launchId: { type: String, required: true } });
 
-const launch = computed(() => launches.value.find((l) => l.id === props.launchId)!);
+const launch = computed(() => findLaunch(props.launchId)!);
 const timeline = computed(() => launch.value.timeline!);
 const times = computed(() => timeline.value.map((s) => relSeconds(s.relative_time)));
 

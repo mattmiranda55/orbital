@@ -43,8 +43,16 @@ router.isReady().then(() => {
   app.mount('#app');
 });
 
-// iOS PWAs get no background refresh, so refresh on open and whenever the app comes back to the foreground
+// iOS PWAs get no background refresh, so refresh on open, whenever the app comes back to the foreground, and every few minutes while it's open
 loadAll();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') loadAll();
 });
+setInterval(() => {
+  if (document.visibilityState === 'visible') loadAll();
+}, 5 * 60e3);
+
+// a deploy's new service worker deletes the old build's chunks, so a page still running the old build would load a blank route; reload into the new build
+if (navigator.serviceWorker.controller) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload());
+}

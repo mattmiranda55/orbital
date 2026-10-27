@@ -13,13 +13,14 @@
       </ion-header>
 
       <IssGlobe />
-      <dl class="facts spaced">
-        <template v-if="tleLoaded">
-          <div><dt>Altitude</dt><dd>{{ Math.round(position.altitudeKm) }} km</dd></div>
-          <div><dt>Speed</dt><dd>{{ thousands(Math.round(position.speedKmh)) }} km/h</dd></div>
-          <div><dt>One orbit</dt><dd>{{ Math.round(periodMin) }} min</dd></div>
-        </template>
-        <div v-if="stationLoaded"><dt>Crew</dt><dd>{{ station.onboard_crew }}</dd></div>
+      <dl v-if="!tleLoaded || !stationLoaded" class="facts spaced" aria-busy="true" aria-label="Loading the station's position">
+        <div v-for="i in 4" :key="i"><dt><ion-skeleton-text animated class="sk-dt" /></dt><dd><ion-skeleton-text animated class="sk-dd" /></dd></div>
+      </dl>
+      <dl v-else class="facts spaced">
+        <div><dt>Altitude</dt><dd>{{ Math.round(position.altitudeKm) }} km</dd></div>
+        <div><dt>Speed</dt><dd>{{ thousands(Math.round(position.speedKmh)) }} km/h</dd></div>
+        <div><dt>One orbit</dt><dd>{{ Math.round(periodMin) }} min</dd></div>
+        <div><dt>Crew</dt><dd>{{ station.onboard_crew }}</dd></div>
       </dl>
 
       <ion-list class="inset station-link">
@@ -33,7 +34,11 @@
         </ion-item>
       </ion-list>
 
-      <template v-if="stationLoaded">
+      <template v-if="!stationLoaded">
+        <ion-skeleton-text animated class="sk-section" />
+        <SkeletonList :rows="4" />
+      </template>
+      <template v-else>
         <h2 class="section-title">On board, {{ station.expedition.name }}</h2>
         <template v-for="g in groups" :key="g.title">
           <p class="crew-group">
@@ -57,9 +62,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonPage, IonTitle, IonToolbar } from '@ionic/vue';
+import { IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonPage, IonSkeletonText, IonTitle, IonToolbar } from '@ionic/vue';
 import { cubeOutline } from 'ionicons/icons';
 import IssGlobe from '@/components/IssGlobe.vue';
+import SkeletonList from '@/components/SkeletonList.vue';
 import { useIss } from '@/composables/useIss';
 import { station, stationLoaded, tleLoaded } from '@/data';
 import { initials, thousands, toneFor } from '@/utils/format';
@@ -81,4 +87,7 @@ const groups = computed(() => [
 .crew-group { margin: 14px 20px 6px; font-size: 14px; color: var(--muted); }
 .crew-group b { color: var(--ion-text-color); font-weight: 600; }
 ion-list.inset:last-child { margin-bottom: 24px; }
+.sk-dt { width: 50%; height: 11px; }
+.sk-dd { width: 70%; height: 18px; margin-top: 4px; }
+.sk-section { width: 55%; height: 20px; margin: 28px 20px 10px; }
 </style>

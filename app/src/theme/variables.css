@@ -108,6 +108,9 @@ body { font-family: var(--ion-font-family); }
   color: var(--backdrop-text); background: var(--backdrop-raised);
 }
 
+ion-skeleton-text { --border-radius: 6px; }
+.clock-card ion-skeleton-text { --background-rgb: 242, 238, 232; }
+
 .section-title { margin: 28px 20px 8px; font-size: 20px; font-weight: 700; }
 .day-label { margin: 22px 20px 6px; font-size: 15px; font-weight: 700; color: var(--muted); }
 

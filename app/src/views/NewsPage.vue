@@ -24,6 +24,18 @@
         </div>
       </a>
 
+      <template v-if="!newsLoaded">
+        <div class="lead" aria-busy="true" aria-label="Loading news">
+          <ion-skeleton-text animated class="art sk-art" />
+          <div class="body">
+            <ion-skeleton-text animated class="sk-h" />
+            <ion-skeleton-text animated class="sk-p" />
+            <ion-skeleton-text animated class="sk-p short" />
+          </div>
+        </div>
+        <SkeletonList class="feed" :rows="4" :lead="false" :thumb="true" />
+      </template>
+
       <ion-list v-if="rest.length" class="inset feed" lines="inset">
         <!-- a click handler, not href: the launch tags inside are links themselves -->
         <ion-item v-for="a in rest" :key="a.id" button :detail="false" @click="openArticle(a.url)">
@@ -41,8 +53,9 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { IonContent, IonHeader, IonItem, IonLabel, IonList, IonPage, IonRefresher, IonRefresherContent, IonTitle, IonToolbar, RefresherCustomEvent } from '@ionic/vue';
-import { launches, loadNews, news } from '@/data';
+import { IonContent, IonHeader, IonItem, IonLabel, IonList, IonPage, IonRefresher, IonRefresherContent, IonSkeletonText, IonTitle, IonToolbar, RefresherCustomEvent } from '@ionic/vue';
+import SkeletonList from '@/components/SkeletonList.vue';
+import { launches, loadNews, news, newsLoaded } from '@/data';
 import { timeAgo, toneFor } from '@/utils/format';
 
 const lead = computed(() => news.value.at(0));
@@ -74,4 +87,8 @@ async function refresh(e: RefresherCustomEvent) {
 .tag { display: inline-block; margin: 6px 6px 0 0; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: rgba(var(--ion-color-primary-rgb), 0.14); color: var(--ion-color-primary); text-decoration: none; }
 .feed { margin-top: 16px; margin-bottom: 24px; }
 ion-item .thumb { margin: 10px 0 10px 12px; }
+.sk-art { --border-radius: 0; margin: 0; }
+.sk-h { width: 85%; height: 22px; margin: 0 0 10px; }
+.sk-p { width: 100%; height: 14px; margin: 0 0 6px; }
+.sk-p.short { width: 60%; }
 </style>

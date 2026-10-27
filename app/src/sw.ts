@@ -24,10 +24,10 @@ registerRoute(
 // fresh data when the tailnet is up, the last good copy when it isn't
 registerRoute(({ url }) => url.pathname.startsWith('/api/'), new NetworkFirst({ cacheName: 'api', networkTimeoutSeconds: 4 }));
 
-// iOS revokes a subscription whose pushes don't show a notification, so every push shows one
+// iOS revokes a subscription whose pushes don't show a notification, so every push shows one; the tag replaces the launch's older one
 self.addEventListener('push', (event) => {
-  const { title, body, url } = event.data!.json();
-  event.waitUntil(self.registration.showNotification(title, { body, icon: '/pwa-192x192.png', data: { url } }));
+  const { title, body, url, tag } = event.data!.json();
+  event.waitUntil(self.registration.showNotification(title, { body, tag, icon: '/pwa-192x192.png', data: { url } }));
 });
 
 self.addEventListener('notificationclick', (event) => {

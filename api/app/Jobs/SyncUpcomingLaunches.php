@@ -27,6 +27,8 @@ class SyncUpcomingLaunches implements ShouldQueue
     // LL2 nudges far-future NETs constantly; only timing changes inside this window are worth a notification
     private const TIMING_ALERT_DAYS = 14;
 
+    private const RESULTS = ['Success' => 'Launch successful.', 'Failure' => 'Launch failed.', 'Partial Failure' => 'Launch was a partial failure.'];
+
     // page 1 alone can't tell which launches left the schedule, so only a full sweep marks the rest as gone
     public function __construct(public bool $fullSweep) {}
 
@@ -109,6 +111,31 @@ class SyncUpcomingLaunches implements ShouldQueue
     // relative wording ("slipped 2 hours") so the text reads right in every time zone
     private function notify(array $trimmed, array $changes): void
     {
+        $id = $trimmed['id'];
+        $status = $trimmed['status']['abbrev'];
+        $push = fn (string $kind, string $key, string $body) => SendPush::dispatch(
+            kind: $kind,
+            key: "{$id}:{$key}",
+            title: $trimmed['name'],
+            body: $body,
+            url: "/launch/{$id}",
+            tag: "launch-{$id}",
+            providerId: $trimmed['provider']['id'],
+        );
+
+        // LL2 also snaps the NET to the real liftoff time here, which isn't a slip worth announcing
+        if (isset($changes['status']) && $status === 'In Flight') {
+            $push('liftoff', 'liftoff', "Liftoff! {$trimmed['rocket']} is on its way.");
+
+            return;
+        }
+
+        if (isset($changes['status']) && isset(self::RESULTS[$status])) {
+            $push('result', "result:{$status}", self::RESULTS[$status]);
+
+            return;
+        }
+
         $net = Carbon::parse($trimmed['net']);
         $parts = [];
 
@@ -127,7 +154,7 @@ class SyncUpcomingLaunches implements ShouldQueue
         }
 
         if ($parts) {
-            SendPush::dispatch($trimmed['name'], implode(' ', $parts), "/launch/{$trimmed['id']}");
+            $push('schedule', "schedule:{$status}|{$trimmed['net']}|{$trimmed['net_precision']}", implode(' ', $parts));
         }
     }
 }

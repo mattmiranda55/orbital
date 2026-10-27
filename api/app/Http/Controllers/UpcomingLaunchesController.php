@@ -18,6 +18,7 @@ class UpcomingLaunchesController extends Controller
             ->pluck('data')
             ->all());
 
-        return response()->json($launches);
+        // filtered per request, not cached: a launch finishes by the clock as well as by a sync
+        return response()->json(array_values(array_filter($launches, fn (array $launch) => ! Launch::isFinished($launch))));
     }
 }

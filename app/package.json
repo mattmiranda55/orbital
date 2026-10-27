@@ -10,7 +10,8 @@
     "test:e2e": "cypress run",
     "test:unit": "vitest",
     "lint": "eslint .",
-    "model:iss": "node scripts/slim-iss.mjs"
+    "model:iss": "node scripts/slim-iss.mjs",
+    "icons": "pwa-assets-generator"
   },
   "dependencies": {
     "@ionic/vue": "^9.0.0",

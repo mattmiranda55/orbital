@@ -8,8 +8,20 @@
       </ion-toolbar>
     </ion-header>
     <ion-content :fullscreen="true">
-      <p v-if="launchesLoaded && !L" class="prose muted missing">This launch is no longer on the schedule.</p>
-      <template v-else-if="L">
+      <p v-if="launchesLoaded && historyLoaded && !L" class="prose muted missing">This launch is no longer on the schedule.</p>
+      <div v-else-if="!L" aria-busy="true" aria-label="Loading the launch">
+        <div class="head">
+          <ion-skeleton-text animated class="sk-mark" />
+          <ion-skeleton-text animated class="sk-provider" />
+        </div>
+        <ion-skeleton-text animated class="sk-title" />
+        <div class="clock-card">
+          <ion-skeleton-text animated class="sk-clock" />
+          <ion-skeleton-text animated class="sk-times" />
+        </div>
+        <SkeletonList :rows="3" :lead="false" />
+      </div>
+      <template v-else>
         <div class="head">
           <ProviderMark :abbrev="L.provider.abbrev" :logo="L.provider.logo" />
           <p>{{ L.provider.name }}<br>{{ L.rocket }}</p>
@@ -18,15 +30,21 @@
         <p class="sub"><span class="status" :class="L.status.key">{{ L.status.name }}</span></p>
 
         <div class="clock-card">
-          <CountdownClock class="clock-sm" :net="L.net" />
+          <p v-if="finished" class="result" :class="L.status.key">{{ L.status.name }}</p>
+          <CountdownClock v-else class="clock-sm" :net="L.net" />
           <div class="times">
-            <div>Your time<b>{{ netLabel(L.net, L.net_precision, userTz) }}</b></div>
+            <div>{{ finished ? 'Launched, your time' : 'Your time' }}<b>{{ netLabel(L.net, L.net_precision, userTz) }}</b></div>
             <div>At the pad<b>{{ netLabel(L.net, L.net_precision, L.pad.tz) }}</b></div>
           </div>
-          <div v-if="L.window_start && L.window_end && L.window_start !== L.window_end" class="card-foot">
+          <div v-if="!finished && L.window_start && L.window_end && L.window_start !== L.window_end" class="card-foot">
             <span>Window</span><span>{{ clockTime(L.window_start) }} to {{ clockTime(L.window_end) }}</span>
           </div>
         </div>
+
+        <template v-if="L.timeline?.length">
+          <h2 class="section-title">Timeline</h2>
+          <LaunchTimeline :launch-id="L.id" />
+        </template>
 
         <template v-if="L.vid_urls?.length">
           <h2 class="section-title">Watch</h2>
@@ -102,11 +120,6 @@
           </ion-item>
         </ion-list>
 
-        <template v-if="L.timeline?.length">
-          <h2 class="section-title">Timeline</h2>
-          <LaunchTimeline :launch-id="L.id" />
-        </template>
-
         <template v-if="related.length">
           <h2 class="section-title">Related news</h2>
           <ion-list class="inset">
@@ -156,19 +169,21 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonPage, IonToolbar } from '@ionic/vue';
+import { IonBackButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonPage, IonSkeletonText, IonToolbar } from '@ionic/vue';
 import { analyticsOutline, globeOutline, openOutline, playCircle } from 'ionicons/icons';
 import CountdownClock from '@/components/CountdownClock.vue';
 import LaunchTimeline from '@/components/LaunchTimeline.vue';
 import PadMap from '@/components/PadMap.vue';
 import ProviderMark from '@/components/ProviderMark.vue';
-import { launches, launchesLoaded, news } from '@/data';
-import { clockTime, netLabel, ordinal, thousands, timeAgo, toneFor, userTz } from '@/utils/format';
+import SkeletonList from '@/components/SkeletonList.vue';
+import { findLaunch, historyLoaded, launchesLoaded, news } from '@/data';
+import { clockTime, isFinished, netLabel, ordinal, thousands, timeAgo, toneFor, userTz } from '@/utils/format';
 
 // read once: Ionic keeps this page alive while the global route moves on
 const id = String(useRoute().params.id);
 
-const L = computed(() => launches.value.find((l) => l.id === id));
+const L = computed(() => findLaunch(id));
+const finished = computed(() => isFinished(L.value!.status.abbrev));
 const related = computed(() => news.value.filter((a) => a.launches.includes(id)));
 </script>
 
@@ -192,4 +207,12 @@ h1.title { margin: 10px 20px 2px; font-size: 30px; font-weight: 800; line-height
 .thumb.small { width: 56px; height: 56px; }
 .year-count { margin-top: 20px; margin-bottom: 40px; font-size: 14px; }
 .missing { margin-top: 24px; }
+.result { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.1; }
+.clock-card .result.go { color: var(--go-bright); }
+.clock-card .result.hold { color: var(--hold-bright); }
+.sk-mark { width: 40px; height: 40px; --border-radius: 10px; }
+.sk-provider { width: 40%; height: 14px; }
+.sk-title { width: auto; height: 30px; margin: 12px 20px 0; }
+.sk-clock { width: 70%; height: 40px; }
+.sk-times { width: 85%; height: 14px; margin-top: 16px; }
 </style>

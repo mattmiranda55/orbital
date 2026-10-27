@@ -62,13 +62,27 @@ class SyncStation implements ShouldQueue
 
         foreach ($after as $docked) {
             if (! in_array($key($docked), $beforeKeys, true)) {
-                SendPush::dispatch("{$docked['vehicle']} docked", "{$docked['flight']} is at {$docked['port']}.", '/station');
+                SendPush::dispatch(
+                    kind: 'docking',
+                    key: "docked:{$key($docked)}|{$docked['docked']}",
+                    title: "{$docked['vehicle']} docked",
+                    body: "{$docked['flight']} is at {$docked['port']}.",
+                    url: '/station',
+                    tag: "port-{$docked['port']}",
+                );
             }
         }
 
         foreach ($before as $docked) {
             if (! in_array($key($docked), $afterKeys, true)) {
-                SendPush::dispatch("{$docked['vehicle']} undocked", "Left {$docked['port']}.", '/station');
+                SendPush::dispatch(
+                    kind: 'docking',
+                    key: "undocked:{$key($docked)}|{$docked['docked']}",
+                    title: "{$docked['vehicle']} undocked",
+                    body: "Left {$docked['port']}.",
+                    url: '/station',
+                    tag: "port-{$docked['port']}",
+                );
             }
         }
     }

@@ -15,6 +15,9 @@ export function countdown(net: string, nowMs: number) {
   return `${sign}${pad(hrs)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 
+// LL2 status abbrevs that mean the launch has a result
+export const isFinished = (statusAbbrev: string) => ["Success", "Failure", "Partial Failure"].includes(statusAbbrev);
+
 export function timeAgo(iso: string) {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (m < 60) return `${m} min ago`;
