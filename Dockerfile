@@ -8,24 +8,23 @@ RUN npm ci --ignore-scripts
 COPY app/ ./
 RUN npm run build
 
-# 2. Laravel dependencies
-FROM docker.io/library/composer:2 AS vendor
+# 2. the Laravel for Go API; every dependency is pure Go, so no cgo
+FROM docker.io/library/golang:1.27 AS api
 WORKDIR /src
-COPY api/composer.json api/composer.lock ./
-RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-interaction
+COPY api/go.mod api/go.sum ./
+RUN go mod download
 COPY api/ ./
-RUN composer dump-autoload --optimize --no-dev --no-scripts
+RUN CGO_ENABLED=0 go build -o /out/app .
 
-# 3. FrankenPHP (Caddy + PHP) serving both, in classic mode for now; Octane worker mode can come later
-FROM docker.io/dunglas/frankenphp:1-php8.4
-RUN install-php-extensions pdo_pgsql redis pcntl gd opcache gmp
+FROM docker.io/library/caddy:2 AS caddy
+
+# 3. one image for every service: Caddy serves the PWA and proxies the API, the binary runs the API, worker and scheduler
+FROM docker.io/library/debian:stable-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
+COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 WORKDIR /app
-COPY --from=vendor /src /app
+COPY --from=api /out/app /app/app
 COPY --from=app /src/dist /srv/spa
-COPY deploy/Caddyfile /etc/frankenphp/Caddyfile
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
 
-# plain http inside the container; Tailscale serve terminates TLS in front of it
-ENV SERVER_NAME=:80
-
-# no `config:cache`: the app reads LL2/SNAPI/VAPID settings with env(), which returns null once config is cached
-CMD ["sh", "-c", "php artisan migrate --force && frankenphp run --config /etc/frankenphp/Caddyfile"]
+CMD ["./app"]

@@ -1,15 +1,11 @@
-{
-	frankenphp
-}
-
-{$SERVER_NAME::80} {
+# plain http inside the container; Tailscale serve terminates TLS in front of it
+:80 {
 	# big JSON and the glTF model compress well
 	encode zstd gzip
 
-	@laravel path /api/* /up
-	handle @laravel {
-		root * /app/public
-		php_server
+	@api path /api/* /up
+	handle @api {
+		reverse_proxy app:8000
 	}
 
 	# the PWA: hashed assets cache forever, the shell and service worker must revalidate so updates land
