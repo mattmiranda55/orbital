@@ -4,6 +4,11 @@
 x-app: &app
   image: localhost/orbital
   env_file: api/.env.production
+  environment:
+    # Laravel for Go reads one URL per connection; built from the DB_* values the env file already has
+    DATABASE_URL: postgres://${DB_USERNAME}:${DB_PASSWORD}@db:5432/${DB_DATABASE}?sslmode=disable
+    REDIS_URL: redis://redis:6379
+    LOG_CHANNEL: stderr
   volumes:
     - storage:/app/storage
   depends_on:
@@ -12,19 +17,33 @@ x-app: &app
   restart: unless-stopped
 
 services:
-  app:
-    <<: *app
+  web:
+    image: localhost/orbital
+    command: caddy run --config /etc/caddy/Caddyfile
     # localhost only: plain http must not be reachable on the tailnet, only through `tailscale serve`
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:80"
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  app:
+    <<: *app
+    command: sh -c "./app migrate --force && ./app"
+    environment:
+      DATABASE_URL: postgres://${DB_USERNAME}:${DB_PASSWORD}@db:5432/${DB_DATABASE}?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      LOG_CHANNEL: stderr
+      SERVER_HOST: 0.0.0.0
 
   scheduler:
     <<: *app
-    command: php artisan schedule:work
+    command: ./app schedule:work
 
+  # exits only on SIGTERM: a job that fails, times out or panics is recorded in failed_jobs and the worker keeps going
   queue:
     <<: *app
-    command: php artisan queue:work
+    command: ./app queue:work --queue=push,default --concurrency=4
 
   db:
     image: docker.io/library/postgres:18-alpine
@@ -38,8 +57,12 @@ services:
 
   redis:
     image: docker.io/library/redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis:/data
     restart: unless-stopped
 
 volumes:
   storage:
   db:
+  redis:
