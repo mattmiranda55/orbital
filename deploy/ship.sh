@@ -5,7 +5,14 @@ cd "$(dirname "$0")/.."
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) engine=(wsl -d Ubuntu -- podman) ;;
-  *) engine=("$(command -v podman || command -v docker)") || { echo "ship.sh needs podman or docker" >&2; exit 1; } ;;
+  # use whichever engine is actually running: podman on macOS is installed but useless without a started machine
+  *)
+    engine=()
+    for candidate in podman docker; do
+      if command -v "$candidate" >/dev/null && "$candidate" info >/dev/null 2>&1; then engine=("$candidate"); break; fi
+    done
+    [ ${#engine[@]} -gt 0 ] || { echo "ship.sh needs a running podman machine or Docker" >&2; exit 1; }
+    ;;
 esac
 
 # basestation is x86_64, so Apple Silicon has to cross-build

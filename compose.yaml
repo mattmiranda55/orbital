@@ -6,6 +6,8 @@ x-app: &app
   env_file: api/.env.production
   environment:
     # Laravel for Go reads one URL per connection; built from the DB_* values the env file already has
+    # blank, so the PHP-era DB_CONNECTION=pgsql in the env file can't name a connection that doesn't exist
+    DB_CONNECTION: ""
     DATABASE_URL: postgres://${DB_USERNAME}:${DB_PASSWORD}@db:5432/${DB_DATABASE}?sslmode=disable
     REDIS_URL: redis://redis:6379
     LOG_CHANNEL: stderr
@@ -31,6 +33,7 @@ services:
     <<: *app
     command: sh -c "./app migrate --force && ./app"
     environment:
+      DB_CONNECTION: ""
       DATABASE_URL: postgres://${DB_USERNAME}:${DB_PASSWORD}@db:5432/${DB_DATABASE}?sslmode=disable
       REDIS_URL: redis://redis:6379
       LOG_CHANNEL: stderr
