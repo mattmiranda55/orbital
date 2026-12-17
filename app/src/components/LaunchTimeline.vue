@@ -3,7 +3,6 @@
     <div
       v-for="(s, i) in timeline"
       :key="i"
-      ref="steps"
       class="step"
       role="listitem"
       :class="{ done: i < cur || (!active && i <= cur), current: active && i === cur }"
@@ -21,7 +20,7 @@
 import { computed, onMounted, useTemplateRef, watch } from 'vue';
 import { useNow } from '@/composables/useNow';
 import { findLaunch } from '@/data';
-import { relSeconds, relTime } from '@/utils/format';
+import { isFinished, relSeconds, relTime } from '@/utils/format';
 
 // only rendered for launches that have a timeline
 const props = defineProps({ launchId: { type: String, required: true } });
@@ -31,7 +30,12 @@ const timeline = computed(() => launch.value.timeline!);
 const times = computed(() => timeline.value.map((s) => relSeconds(s.relative_time)));
 
 const now = useNow();
-const t = computed(() => (now.value - new Date(launch.value.net).getTime()) / 1000);
+const liftedOff = computed(() => launch.value.status.abbrev === 'In Flight' || isFinished(launch.value.status.abbrev));
+// LL2 can take minutes to post a slip, so the timeline waits just short of T0 until LL2 reports liftoff
+const t = computed(() => {
+  const sinceNet = (now.value - new Date(launch.value.net).getTime()) / 1000;
+  return liftedOff.value ? sinceNet : Math.min(sinceNet, -1);
+});
 const active = computed(() => t.value >= times.value[0] && t.value <= times.value[times.value.length - 1] + 300);
 const cur = computed(() => times.value.findLastIndex((s) => s <= t.value));
 
@@ -40,18 +44,21 @@ function progress(i: number) {
   return i === cur.value && span ? Math.min(1, (t.value - times.value[i]) / span) : 0;
 }
 
-// while the launch is happening keep the current step centred, but leave the user alone for a bit after they scroll
+// open on the latest step reached, keep it centred while the launch is happening, but leave the user alone for a bit after they scroll
 const track = useTemplateRef('track');
-const steps = useTemplateRef('steps');
 let idleAt = 0;
-const touched = () => { idleAt = Date.now() + 6000; };
+let placed = false;
+const touched = () => { idleAt = Date.now() + 6000; placed = true; };
 
 function centre(instant: boolean) {
-  if (!active.value || Date.now() <= idleAt) return;
+  if (cur.value < 0 || (placed && !active.value) || Date.now() <= idleAt) return;
   const box = track.value!;
-  const el = steps.value![cur.value];
+  // zero while Ionic is still laying out the page
+  if (!box.clientWidth) return;
+  const el = box.children[cur.value] as HTMLElement;
   const left = Math.max(0, Math.min(el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2, box.scrollWidth - box.clientWidth));
   if (Math.abs(box.scrollLeft - left) > 4) box.scrollTo({ left, behavior: instant ? 'instant' : 'smooth' });
+  else placed = true;
 }
 
 onMounted(() => centre(true));

@@ -211,9 +211,24 @@ func TestTheSyncRefreshesTheCachedUpcomingList(t *testing.T) {
 	client.GetJSON("/api/launches").AssertOK().AssertJSONCount("", 1)
 }
 
+func TestAPayloadDeployedLaunchIsStoredAsGo(t *testing.T) {
+	client, _ := syncClient(t)
+	httpclienttest.New(client).Respond(upcomingURL, httpclienttest.JSON(page(nil, detailedLaunch("a", 9, syncNow.Add(-time.Hour), syncNow))))
+
+	client.Attempt(jobs.SyncUpcomingLaunches{}).AssertSucceeded()
+
+	launch, err := model.Find[models.Launch](client.Context(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status := launch.Data.V.Status; status.Key != "go" || status.Abbrev != "Payload Deployed" {
+		t.Errorf("status = %+v", status)
+	}
+}
+
 func TestAnUnknownStatusFailsTheSync(t *testing.T) {
 	client, _ := syncClient(t)
-	httpclienttest.New(client).Respond(upcomingURL, httpclienttest.JSON(page(nil, detailedLaunch("a", 9, syncNow.Add(time.Hour), syncNow))))
+	httpclienttest.New(client).Respond(upcomingURL, httpclienttest.JSON(page(nil, detailedLaunch("a", 99, syncNow.Add(time.Hour), syncNow))))
 
 	client.Attempt(jobs.SyncUpcomingLaunches{}).AssertFailed()
 

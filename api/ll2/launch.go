@@ -145,7 +145,7 @@ func (l Launch) NetTime() (time.Time, error) {
 // IsFinished counts a flight an hour past liftoff as done too, because LL2 can take hours to post a result.
 func (l Launch) IsFinished(ctx context.Context) (bool, error) {
 	switch l.Status.Abbrev {
-	case "Success", "Failure", "Partial Failure":
+	case "Success", "Failure", "Partial Failure", "Payload Deployed":
 		return true, nil
 	case "In Flight":
 		net, err := l.NetTime()

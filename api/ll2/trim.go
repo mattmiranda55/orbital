@@ -187,7 +187,7 @@ func WithoutRocket(name string) string {
 func statusOf(id int, name, abbrev string) (Status, error) {
 	var key string
 	switch id {
-	case 1, 3, 6:
+	case 1, 3, 6, 9:
 		key = "go"
 	case 2:
 		key = "tbd"
