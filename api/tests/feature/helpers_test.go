@@ -29,7 +29,7 @@ var statusNames = map[int][2]string{
 	6: {"Launch in Flight", "In Flight"},
 	7: {"Launch was a Partial Failure", "Partial Failure"},
 	8: {"To Be Confirmed", "TBC"},
-	9: {"Payload Deployed", "Payload Deployed"},
+	9: {"Payload Deployed", "Deployed"},
 }
 
 // detailedLaunch is an LL2 mode=detailed launch with only the fields the app reads.

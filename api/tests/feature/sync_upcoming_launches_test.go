@@ -221,7 +221,7 @@ func TestAPayloadDeployedLaunchIsStoredAsGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status := launch.Data.V.Status; status.Key != "go" || status.Abbrev != "Payload Deployed" {
+	if status := launch.Data.V.Status; status.Key != "go" || status.Abbrev != "Deployed" {
 		t.Errorf("status = %+v", status)
 	}
 }

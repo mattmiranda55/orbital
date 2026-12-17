@@ -23,7 +23,7 @@ import (
 // LL2 nudges far-future NETs constantly; only timing changes inside this window are worth a notification
 const timingAlertWindow = 14 * 24 * time.Hour
 
-var results = map[string]string{"Success": "Launch successful.", "Failure": "Launch failed.", "Partial Failure": "Launch was a partial failure.", "Payload Deployed": "Payload deployed."}
+var results = map[string]string{"Success": "Launch successful.", "Failure": "Launch failed.", "Partial Failure": "Launch was a partial failure.", "Deployed": "Payload deployed."}
 
 // SyncUpcomingLaunches reads page 1 only unless FullSweep, since page 1 alone can't tell which launches left the schedule.
 type SyncUpcomingLaunches struct {
