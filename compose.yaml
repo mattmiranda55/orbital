@@ -1,8 +1,8 @@
 # podman-compose --env-file api/.env.production up -d   (--env-file fills ${DB_*}; the app containers read the same file via env_file)
-# no `build:` here: the image is built locally and loaded onto the server by deploy/ship.sh
+# no `build:` here: GitHub Actions builds the image on every push to master and deploy/ship.sh pulls it
 
 x-app: &app
-  image: localhost/orbital
+  image: ghcr.io/mattmiranda55/orbital:latest
   env_file: api/.env.production
   environment:
     # Laravel for Go reads one URL per connection; built from the DB_* values the env file already has
@@ -20,7 +20,7 @@ x-app: &app
 
 services:
   web:
-    image: localhost/orbital
+    image: ghcr.io/mattmiranda55/orbital:latest
     command: caddy run --config /etc/caddy/Caddyfile
     # localhost only: plain http must not be reachable on the tailnet, only through `tailscale serve`
     ports:
